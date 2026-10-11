@@ -1829,16 +1829,7 @@ export function Prompt(props: PromptProps) {
   })
 
   const placeholderText = createMemo(() => {
-    const value = (() => {
-      if (store.mode === "shell") {
-        if (!shell().length) return undefined
-        return `Run a command… "${shell()[store.placeholder % shell().length]}"`
-      }
-      if (props.placeholder) return props.placeholder
-      if (!list().length) return undefined
-      return `Ask anything… "${list()[store.placeholder % list().length]}"`
-    })()
-    if (!value) return undefined
+    const value = store.mode === "shell" ? "Run a command…" : (props.placeholder ?? "Ask anything…")
     const available = paneWidth()
     const width = available < 44 ? available - 5 : Math.min(75, available - 4) - 5
     return Locale.takeWidth(value, Math.max(1, width)).trimEnd()
