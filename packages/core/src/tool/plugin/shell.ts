@@ -52,8 +52,8 @@ export const backgroundInstruction = (wait: boolean) =>
 /** The `background` input's description, which points at `wait` once it is offered. */
 export const backgroundParameter = (wait: boolean) =>
   wait
-    ? "Run the command in the background and return immediately (useful for dev servers and long-running builds). You do not need to use '&' at the end of the command when using this parameter. You will be notified when it completes; call `wait` if you need the result before continuing. Don't poll for completion."
-    : "Run the command in the background and return immediately (useful for dev servers and long-running builds). You do not need to use '&' at the end of the command when using this parameter. You will be notified when it completes. DO NOT poll for completion."
+    ? "Run the command in the background and return immediately. You do not need to use '&' at the end of the command when using this parameter. You will be notified when it completes; call `wait` if you need the result before continuing. Don't poll for completion."
+    : "Run the command in the background and return immediately. You do not need to use '&' at the end of the command when using this parameter. You will be notified when it completes. DO NOT poll for completion."
 const OS =
   process.platform === "darwin"
     ? "macOS"
@@ -885,7 +885,7 @@ export const Plugin = {
                 },
               }
             : { codemode: false },
-          description: description(shellName),
+          description: shellName ? `Uses ${shellName}` : "",
           input: input(waitOffered(flags)),
           output: StructuredOutput,
           execute,
