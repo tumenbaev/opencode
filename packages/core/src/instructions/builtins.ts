@@ -1,8 +1,9 @@
 export * as InstructionBuiltIns from "./builtins.js"
 
 import { makeLocationNode } from "@opencode/util/effect/app-node"
-import { Context, DateTime, Effect, Layer, Schema } from "effect"
+import { Context, Effect, Layer, Schema } from "effect"
 import { Global } from "@opencode/util/global"
+import { FSUtil } from "@opencode/util/fs-util"
 import { Location } from "../location.js"
 import { Instructions } from "./index.js"
 
@@ -26,19 +27,16 @@ const layer = Layer.effect(
   Effect.gen(function* () {
     const global = yield* Global.Service
     const location = yield* Location.Service
+    const fs = yield* FSUtil.Service
+    const defaultTmp =
+      process.platform === "darwin"
+        ? yield* fs.realPath(Global.Path.tmp).pipe(Effect.orElseSucceed(() => undefined))
+        : undefined
+    const temporary = process.platform === "darwin" && global.tmp === defaultTmp ? "${TMPDIR}/opencode" : global.tmp
     return Service.of({
       load: (input) =>
         Effect.succeed(
           Instructions.combine([
-            Instructions.make({
-              key: Instructions.Key.make("core/date"),
-              codec: Schema.toCodecJson(Schema.String),
-              read: DateTime.nowAsDate.pipe(Effect.map((date) => date.toDateString())),
-              render: {
-                initial: (date) => `Today's date: ${date}`,
-                changed: (_previous, date) => `Today's date is now: ${date}`,
-              },
-            }),
             Instructions.make({
               key: Instructions.Key.make("core/environment"),
               codec: Schema.toCodecJson(Schema.String),
@@ -46,26 +44,14 @@ const layer = Layer.effect(
                 environment(input?.cwd, {
                   directory: location.directory,
                   projectDirectory: location.project.directory,
-                  git: location.vcs?.type === "git" ? "yes" : "no",
                   platform: process.platform,
+                  temporary,
                 }),
               ),
               render: {
-                initial: (environment) =>
-                  ["Here is some useful information about the environment you are running in:", environment].join("\n"),
+                initial: (environment) => environment,
                 changed: (_previous, environment) =>
                   ["The environment you are running in is now:", environment].join("\n"),
-              },
-            }),
-            Instructions.make({
-              key: Instructions.Key.make("core/temp-dir"),
-              codec: Schema.toCodecJson(Schema.String),
-              read: Effect.succeed(input?.cwd?.machine ? Instructions.removed : global.tmp),
-              render: {
-                initial: preferTemporary,
-                changed: (_previous, path) => preferTemporary(path),
-                removed: (path) =>
-                  `The server temporary directory ${path} no longer applies while running on another machine.`,
               },
             }),
           ]),
@@ -83,29 +69,28 @@ function environment(
   local: {
     readonly directory: string
     readonly projectDirectory: string
-    readonly git: string
     readonly platform: string
+    readonly temporary: string
   },
 ) {
   if (!cwd || (cwd.machine === undefined && cwd.path === local.directory))
-    return box([
-      `  Working directory: ${local.directory}`,
-      `  Workspace root folder: ${local.projectDirectory}`,
-      `  Is directory a git repo: ${local.git}`,
-      `  Platform: ${local.platform}`,
-    ])
+    return `${box([
+      `Working directory: ${local.directory}`,
+      ...(local.directory === local.projectDirectory ? [] : [`Workspace root folder: ${local.projectDirectory}`]),
+      `OS: ${local.platform}`,
+    ])}\n\n${preferTemporary(local.temporary)}`
   if (cwd.machine)
     return box([
-      `  Working directory: ${cwd.path}`,
-      `  Machine: ${cwd.machine}`,
-      `  Commands and relative paths run on ${cwd.machine}, not on this server.`,
+      `Working directory: ${cwd.path}`,
+      `Machine: ${cwd.machine}`,
+      `Commands and relative paths run on ${cwd.machine}, not on this server.`,
     ])
-  return box([`  Working directory: ${cwd.path}`, `  Platform: ${local.platform}`])
+  return `${box([`Working directory: ${cwd.path}`, `OS: ${local.platform}`])}\n\n${preferTemporary(local.temporary)}`
 }
 
-const box = (lines: ReadonlyArray<string>) => ["<env>", ...lines, "</env>"].join("\n")
+const box = (lines: ReadonlyArray<string>) => `<env>${lines.join("; ")}</env>`
 
 const preferTemporary = (path: string) =>
-  `Prefer ${path} over generic system temporary directories such as /tmp; it is pre-created and approved for external access.`
+  `Use \`${path}\` for temporary work outside the workspace. It already exists and is pre-approved for external-directory access.`
 
-export const node = makeLocationNode({ service: Service, layer, deps: [Global.node, Location.node] })
+export const node = makeLocationNode({ service: Service, layer, deps: [Global.node, Location.node, FSUtil.node] })
