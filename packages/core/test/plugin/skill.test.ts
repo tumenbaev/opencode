@@ -33,7 +33,26 @@ const config = (plugins: Info["plugins"] = []) =>
   )
 
 describe("SkillPlugin.Plugin", () => {
-  it.effect("registers built-in skills", () =>
+  it.effect("does not register builtin skills or capture diagnostics", () =>
+    Effect.gen(function* () {
+      const skill = yield* Skill.Service
+      // The default host fails if the plugin attempts skill registration.
+      yield* SkillPlugin.Plugin.effect(host()).pipe(
+        Effect.provide(
+          Layer.mock(Config.Service, {
+            entries: () => Effect.die("Disabled builtin skills must not capture diagnostics"),
+          }),
+        ),
+        Effect.provide(Flag.testLayer()),
+        Effect.provide(localEnvironment),
+        Effect.provide(liveApi),
+      )
+      expect(yield* skill.list()).toEqual([])
+    }),
+  )
+
+  // Builtin registration is disabled; retain the upstream assertions for easier merges.
+  it.effect.skip("registers built-in skills", () =>
     Effect.gen(function* () {
       const skill = yield* Skill.Service
       yield* SkillPlugin.Plugin.effect(
@@ -75,7 +94,7 @@ describe("SkillPlugin.Plugin", () => {
     }),
   )
 
-  it.effect("reports canonical configured plugin sources with existing labels and ordering", () =>
+  it.effect.skip("reports canonical configured plugin sources with existing labels and ordering", () =>
     Effect.gen(function* () {
       const skill = yield* Skill.Service
       yield* SkillPlugin.Plugin.effect(
@@ -99,7 +118,7 @@ describe("SkillPlugin.Plugin", () => {
     ),
   )
 
-  it.effect("leaves opencode:// fetch out of the opencode skill in a confined workspace environment", () =>
+  it.effect.skip("leaves opencode:// fetch out of the opencode skill in a confined workspace environment", () =>
     Effect.gen(function* () {
       const skill = yield* Skill.Service
       yield* SkillPlugin.Plugin.effect(
@@ -118,7 +137,7 @@ describe("SkillPlugin.Plugin", () => {
     }),
   )
 
-  it.effect("advertises opencode:// fetch in the opencode skill on the server's own environment", () =>
+  it.effect.skip("advertises opencode:// fetch in the opencode skill on the server's own environment", () =>
     Effect.gen(function* () {
       const skill = yield* Skill.Service
       yield* SkillPlugin.Plugin.effect(
