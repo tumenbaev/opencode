@@ -28,19 +28,18 @@ const LocationInput = Schema.Struct({
 export const Input = LocationInput
 type Missing = { input: string; requested: FileAccess.Target; context: FileAccess.Invocation }
 
+const shortDescription =
+  "Read a file or directory. Returns an error if it doesn't exist. Supports text, images, and PDFs. Lines longer than 2000 characters are truncated.\n\nSpeculatively read multiple files as a batch when useful."
+
 const description = (codemode: boolean) =>
   codemode
     ? [
-        "Read a file or directory: text, images, and PDFs.",
+        shortDescription,
         "An image or PDF is attached to the execute result even if the program doesn't return it.",
         `A call returns one page, at most ${ReadToolFileSystem.MAX_READ_LINES} lines or ${ReadToolFileSystem.MAX_READ_BYTES / 1024} KB, and \`next\` is where the following page starts.`,
         "Use `Bun.file` to read files without these limits.",
       ].join(" ")
-    : [
-        "Read the contents of a file or directory. Supports text files, images, and PDFs.",
-        "Each text line is prefixed by its 1-based line number as <line>: <content>. The prefix is for reference and is not part of the file content. Directory entries are returned one per line.",
-        "Use offset and limit to read large files or directories in sections. Prefer one larger read over many small slices, and use grep to find specific content in large files.",
-      ].join(" ")
+    : shortDescription
 
 export const Plugin = {
   id: "opencode.tool.read",
