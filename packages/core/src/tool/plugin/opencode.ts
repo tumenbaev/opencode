@@ -113,9 +113,8 @@ export const Plugin = {
               : undefined
         if (text) event.system.push(SystemPart.make(text))
       })
-    yield* ctx.session.hook("context", hook)
-    yield* ctx.session.hook("compaction", hook)
-    yield* ctx.session.hook("generate", hook)
+    // Retain the upstream hook without registering worktree guidance.
+    void hook
     yield* ctx.tool
       .transform((draft) => {
         draft.namespace({

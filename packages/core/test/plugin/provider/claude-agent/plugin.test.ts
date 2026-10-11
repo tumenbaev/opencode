@@ -810,9 +810,9 @@ describe("ClaudeAgentPlugin session hooks", () => {
       yield* registry.close()
       claude.check()
       const init = claude.runs[0]!.received.find((message) => message.request?.subtype === "initialize").request
-      expect(init.appendSystemPrompt).toBe(
-        ClaudeSystemPrompt.make("", "SKILLS\n\nTEMPORARY\n\nENTRY\n\nPLUGIN-PART\n\nSCOPED-PART").append,
-      )
+      expect(init.systemPrompt).toEqual([
+        "OPENCODE-PROMPT\n\nSKILLS\n\nTEMPORARY\n\nENTRY\n\nPLUGIN-PART\n\nSCOPED-PART",
+      ])
     }),
   )
 

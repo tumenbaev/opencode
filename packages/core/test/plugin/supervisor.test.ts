@@ -1,10 +1,12 @@
 import { describe, expect } from "bun:test"
 import path from "path"
-import { Clock, Deferred, Duration, Effect, Layer, Schema, Stream } from "effect"
+import { Clock, Context, Deferred, Duration, Effect, Layer, Schema, Stream } from "effect"
 import { TestClock } from "effect/testing"
 import type { LanguageModelV3 } from "@ai-sdk/provider"
+import { ChatCompletions } from "@opencode/ai/apis"
 import { define } from "@opencode/plugin/effect/plugin"
 import { Directory, Document, Info } from "@opencode/schema/config"
+import { Agent } from "@opencode/core/agent"
 import { AppNodeBuilder } from "@opencode/core/effect/app-node-builder"
 import { LayerNode } from "@opencode/util/effect/layer-node"
 import { Global } from "@opencode/util/global"
@@ -19,12 +21,19 @@ import { Location } from "@opencode/core/location"
 import { Model } from "@opencode/core/model"
 import { Plugin } from "@opencode/core/plugin"
 import { Provider } from "@opencode/core/provider"
+import { Instructions } from "@opencode/core/instructions/index"
+import { Session } from "@opencode/core/session"
+import { SessionModelRequest } from "@opencode/core/session/model-request"
+import { SessionModelTransport } from "@opencode/core/session/model-transport"
+import { SessionRunnerModel } from "@opencode/core/session/runner/model"
+import { Tool } from "@opencode/core/tool"
 import { SdkPlugins } from "@opencode/core/plugin/sdk"
 import { PluginUpdate } from "@opencode/core/plugin/update"
 import { AbsolutePath } from "@opencode/core/schema"
 import { Skill } from "@opencode/core/skill"
 import { Database } from "../../src/database/database"
 import { Bus } from "../../src/bus"
+import PROMPT from "../../src/session/runner/prompt/system.txt"
 import { tempGlobalLayer } from "../fixture/global"
 import { Watcher } from "@opencode/core/filesystem/watcher"
 import { offlineModels } from "../fixture/models"
@@ -32,6 +41,7 @@ import { tmpdirScoped } from "../fixture/tmpdir"
 import { advance, drain } from "../lib/clock"
 import { testEffect } from "../lib/effect"
 import { makeLocationServiceMap } from "../fixture/location-service-map"
+import { languageModel } from "../../../ai/test/lib/model"
 
 const id = Plugin.ID.make("account-prompts")
 
@@ -129,7 +139,7 @@ const instances = Layer.effect(
 )
 
 const it = testEffect(
-  AppNodeBuilder.build(LayerNode.group([Database.node, Bus.node, SdkPlugins.node, LocationServiceMap.node]), [
+  AppNodeBuilder.build(LayerNode.group([Database.node, Bus.node, SdkPlugins.node, LocationServiceMap.node, Session.node]), [
     Global.node.replace(tempGlobalLayer),
     offlineModels,
     LocationServiceMap.node.replace(instances),
@@ -137,6 +147,66 @@ const it = testEffect(
 )
 
 describe("PluginSupervisor", () => {
+  it.live("assembles shipped and custom system prompts without model identity or coaching", () =>
+    Effect.gen(function* () {
+      const directory = yield* tmpdirScoped()
+      const locations = yield* LocationServiceMap.Service
+      const location = Location.Ref.make({ directory: AbsolutePath.make(directory.path) })
+      yield* Effect.gen(function* () {
+        const plugins = yield* Plugin.Service
+        yield* plugins.awaitActivation
+        const agents = yield* Agent.Service
+        const registry = yield* Tool.Service
+        const tools = yield* registry.snapshot()
+        const requests = yield* SessionModelRequest.Service.pipe(
+          Effect.provide(SessionModelRequest.layer),
+          Effect.provideService(SessionModelTransport.Service, {
+            context: () => Context.empty(),
+            close: () => Effect.void,
+            closeAll: Effect.void,
+          }),
+        )
+        const sessions = yield* Session.Service
+        const session = yield* sessions.create({ location })
+        const model = SessionRunnerModel.resolved(
+          languageModel({
+            id: "gpt-5",
+            provider: "openai",
+            api: ChatCompletions.with({ baseURL: "https://api.openai.com/v1" }),
+          }),
+          {
+            capabilities: { tools: true, input: ["text"], output: ["text"] },
+            cost: [],
+            limit: { context: 200_000, output: 32_000 },
+          },
+        )
+        for (const system of [undefined, "Custom agent instructions"]) {
+          yield* agents.transform((editor) =>
+            editor.update(Agent.defaultID, (agent) => {
+              agent.system = system
+            }),
+          )
+          const agent = yield* agents.get(Agent.defaultID)
+          if (!agent) throw new Error("Expected shipped default agent")
+          const transcript = SessionModelRequest.baseTranscript({
+            agent,
+            model,
+            initial: [{ key: Instructions.Key.make("test/durable"), text: "Durable instructions" }],
+            messages: [],
+          })
+          const prepared = yield* requests.primary({ session, agent: agent.id, model, tools, ...transcript })
+          expect(prepared.request.system.map((part) => part.text)).toEqual([system ?? PROMPT, "Durable instructions"])
+        }
+        expect((yield* agents.get(Agent.ID.make("title")))?.system).toBe(
+          "Generate a brief 2-5 word title that describes user input. Output ONLY a title.",
+        )
+        expect(yield* registry.list()).toContainEqual(
+          expect.objectContaining({ name: "move", options: expect.objectContaining({ namespace: "opencode.session" }) }),
+        )
+      }).pipe(Effect.scoped, Effect.provide(locations.get(location)))
+    }),
+  )
+
   it.live("reports a duplicate plugin ID as a failure without dropping the generation", () =>
     Effect.gen(function* () {
       const sdk = yield* SdkPlugins.Service

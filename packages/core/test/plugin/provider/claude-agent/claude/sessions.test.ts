@@ -227,24 +227,27 @@ describe("Claude sessions", () => {
     }),
   )
 
-  it.effect("chat keeps the Claude Code preset when OpenCode's built-in prompt changes", () =>
+  it.effect("chat resumes with OpenCode's updated system prompt instead of the Claude Code preset", () =>
     Effect.gen(function* () {
       const claude = FakeClaude.make([
         FakeClaude.expectStartup(),
         FakeClaude.expectTurn(),
-        FakeClaude.expectTurn({ index: 1 }),
+        FakeClaude.expectInterrupt(),
+        FakeClaude.expectStartup(),
+        FakeClaude.expectTurn({ recording: "text-resume" }),
         FakeClaude.expectInterrupt(),
       ])
       const test = yield* TestSessions.start(claude)
-      yield* TestSessions.reply(test.model, first)
-      const prompt = TestSessions.followup()
-      prompt[0] = { role: "system", content: "A changed OpenCode built-in agent prompt" }
-      yield* TestSessions.reply(test.model, prompt)
-      expect(claude.runs).toHaveLength(1)
-      const run = claude.runs[0]!
-      const init = run.received.find((message) => message.request?.subtype === "initialize").request
-      expect(init.systemPrompt).toBeUndefined()
-      expect(JSON.stringify(run.received)).not.toContain("A changed OpenCode built-in agent prompt")
+      const settings = (text: string) => ({ "claude-agent": { [ClaudeSystemPrompt.INSTRUCTIONS_OPTION]: text } })
+      yield* TestTools.step(test.model, first, [], "primary", settings("You write code."))
+      yield* TestTools.step(test.model, TestSessions.followup(), [], "primary", settings("You review code."))
+      expect(claude.runs).toHaveLength(2)
+      const id = claude.runs[0]!.args.find((arg) => arg.startsWith("--session-id="))!.split("=")[1]
+      expect(claude.runs[1]!.args).toContain(`--resume=${id}`)
+      const init = claude.runs.map((run) => run.received.find((msg) => msg.request?.subtype === "initialize").request)
+      expect(init.map((request) => request.systemPrompt)).toEqual([["You write code."], ["You review code."]])
+      expect(init[1].systemPromptSnapshot).toBe(false)
+      expect(init[1].appendSystemPrompt).toBeUndefined()
       yield* test.registry.close()
       claude.check()
     }),
@@ -558,9 +561,8 @@ describe("Claude sessions", () => {
       const branch = claude.runs[1]!.received.find((message) => message.request?.subtype === "initialize").request
       expect(chat.sdkMcpServers).toEqual(["opencode"])
       expect(branch.sdkMcpServers).toEqual(chat.sdkMcpServers)
-      expect(chat.appendSystemPrompt).toContain("AGENT-ROLE")
-      expect(chat.appendSystemPrompt).toContain("OPENCODE-INSTRUCTIONS")
-      expect(branch.appendSystemPrompt).toBe(chat.appendSystemPrompt)
+      expect(chat.systemPrompt).toEqual(["OPENCODE-INSTRUCTIONS"])
+      expect(branch.systemPrompt).toEqual(chat.systemPrompt)
       // The reply ends at the tool call, and the throwaway process and fork are cleaned up.
       expect(parts.filter((part) => part.type === "tool-call")).toHaveLength(2)
       yield* Effect.promise(() => claude.runs[1]!.closed)

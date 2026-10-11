@@ -510,6 +510,8 @@ describe("SessionModelRequest HTTP hooks", () => {
 })
 
 describe("SessionModelRequest Code Mode parallel guidance", () => {
+  // The fork's short default prompt omits this line; custom prompts can still supply it.
+  const parallelPrompt = `Tool guidance:\n${SessionSystemPrompt.PARALLEL_TOOLS_LINE}`
   const makeTools = (names: ReadonlyArray<string>) => ({
     definitions: names.map(
       (name) =>
@@ -525,7 +527,7 @@ describe("SessionModelRequest Code Mode parallel guidance", () => {
   it.effect("replaces only the parallel line when full_codemode is on and execute is offered", () =>
     Effect.gen(function* () {
       const requests = yield* SessionModelRequest.Service.pipe(Effect.provide(SessionModelRequest.layer))
-      const base = SessionSystemPrompt.BASE_PROMPT
+      const base = parallelPrompt
       const instructions = SystemPart.make(`Instructions note: ${SessionSystemPrompt.PARALLEL_TOOLS_LINE}`)
       const inputSystem = [SystemPart.make(base), instructions]
 
@@ -576,7 +578,7 @@ describe("SessionModelRequest Code Mode parallel guidance", () => {
           }),
         )
         const requests = yield* SessionModelRequest.Service.pipe(Effect.provide(SessionModelRequest.layer))
-        const defaultBase = SessionSystemPrompt.BASE_PROMPT
+        const defaultBase = parallelPrompt
         const rendered = template
         const familyBase = mode === "append" ? `${defaultBase}\n\n${rendered}` : rendered
 
@@ -605,7 +607,7 @@ describe("SessionModelRequest Code Mode parallel guidance", () => {
   it.effect("keeps the original line when full_codemode is off", () =>
     Effect.gen(function* () {
       const requests = yield* SessionModelRequest.Service.pipe(Effect.provide(SessionModelRequest.layer))
-      const base = SessionSystemPrompt.BASE_PROMPT
+      const base = parallelPrompt
 
       const prepared = yield* requests.primary({
         session,
@@ -628,7 +630,7 @@ describe("SessionModelRequest Code Mode parallel guidance", () => {
   it.effect("keeps the original line for models outside the release allowlist", () =>
     Effect.gen(function* () {
       const requests = yield* SessionModelRequest.Service.pipe(Effect.provide(SessionModelRequest.layer))
-      const base = SessionSystemPrompt.BASE_PROMPT
+      const base = parallelPrompt
       const grok = SessionRunnerModel.resolved(
         languageModel({
           id: "grok-4.7",
@@ -661,7 +663,7 @@ describe("SessionModelRequest Code Mode parallel guidance", () => {
       const hooks = yield* PluginHooks.Service
       const requests = yield* SessionModelRequest.Service.pipe(Effect.provide(SessionModelRequest.layer))
 
-      const directBase = SessionSystemPrompt.BASE_PROMPT
+      const directBase = parallelPrompt
       const withoutExecute = yield* requests.primary({
         session,
         agent: Agent.ID.make("build"),
@@ -677,7 +679,7 @@ describe("SessionModelRequest Code Mode parallel guidance", () => {
           delete event.tools.execute
         }),
       )
-      const hookRemovedBase = SessionSystemPrompt.BASE_PROMPT
+      const hookRemovedBase = parallelPrompt
       const hookRemoved = yield* requests.primary({
         session,
         agent: Agent.ID.make("build"),
