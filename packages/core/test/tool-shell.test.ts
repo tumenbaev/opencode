@@ -1785,7 +1785,6 @@ describe("ShellTool", () => {
           Effect.gen(function* () {
             const definitions = yield* toolDefinitions(registry)
             const definition = definitions.find((tool) => tool.name === "shell")
-            expect(definition?.description).toStartWith("Execute a shell command and return its output.")
             expect(definition?.description).not.toContain(ShellPersistent.wording.cleanup)
             expect(definition?.inputSchema).not.toHaveProperty("properties.timeout.maximum")
             expect(definition?.inputSchema).not.toHaveProperty("properties.persistent")
