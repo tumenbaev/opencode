@@ -290,7 +290,7 @@ worktreeIt.live("creates, lists, and removes worktrees for the plugin's project"
   }),
 )
 
-it.effect("adapts the worktree session_move hint to execute, direct tools, or neither", () =>
+it.effect("does not add a worktree session_move hint", () =>
   Effect.gen(function* () {
     const plugins = yield* Plugin.Service
     const hooks = yield* PluginHooks.Service
@@ -309,12 +309,8 @@ it.effect("adapts the worktree session_move hint to execute, direct tools, or ne
         })
         .pipe(Effect.map((event) => event.system.map((part) => part.text)))
 
-    expect(yield* trigger({ execute: { description: "execute", input: {} } })).toEqual([
-      "When you create a worktree outside the current working directory and intend to use it as your primary working directory, consider using `execute` to call `tools.opencode.session.move` and make the worktree the session's working directory.",
-    ])
-    expect(yield* trigger({ opencode_session_move: { description: "move", input: {} } })).toEqual([
-      "When you create a worktree outside the current working directory and intend to use it as your primary working directory, consider calling `opencode_session_move` to make the worktree the session's working directory.",
-    ])
+    expect(yield* trigger({ execute: { description: "execute", input: {} } })).toEqual([])
+    expect(yield* trigger({ opencode_session_move: { description: "move", input: {} } })).toEqual([])
     expect(yield* trigger({ read: { description: "read", input: {} } })).toEqual([])
   }),
 )

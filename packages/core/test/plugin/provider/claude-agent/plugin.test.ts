@@ -7,7 +7,6 @@ import { Bus } from "@opencode/core/bus"
 import type { ClaudeIO } from "@opencode/core/plugin/provider/claude-agent/claude/io"
 import { ClaudeSessions } from "@opencode/core/plugin/provider/claude-agent/claude/sessions"
 import { RequestKind } from "@opencode/core/plugin/provider/claude-agent/language-model/request-kind"
-import { ClaudeSystemPrompt } from "@opencode/core/plugin/provider/claude-agent/language-model/system-prompt"
 import { ClaudeIntegration } from "@opencode/core/plugin/provider/claude-agent/integration"
 import { ClaudeProvider } from "@opencode/core/plugin/provider/claude-agent/provider"
 import { ClaudeContextCapsPlugin } from "@opencode/core/plugin/provider/claude-context-caps"
@@ -584,17 +583,6 @@ describe("ClaudeAgentPlugin session hooks", () => {
     return yield* sessions.create({ location: { directory: location.directory } })
   })
 
-  const addAgents = Effect.gen(function* () {
-    const agents = yield* Agent.Service
-    yield* agents.transform((editor) => {
-      editor.update(Agent.ID.make("reviewer"), (info) => {
-        info.system = "You review code."
-      })
-      // The test layer has no built-in agents, so add a build agent without a system prompt.
-      editor.update(Agent.ID.make("build"), () => {})
-    })
-  })
-
   it.live("tags requests by kind, and marks a fork's primary requests with its source", () =>
     Effect.gen(function* () {
       yield* addPlugin(FakeIO.make({ claude: FakeClaude.make([]) }))
@@ -625,7 +613,6 @@ describe("ClaudeAgentPlugin session hooks", () => {
   it.live("leaves the output budget to Claude and keeps tool error flags", () =>
     Effect.gen(function* () {
       yield* addPlugin(FakeIO.make({ claude: FakeClaude.make([]) }))
-      yield* addAgents
       const hooks = yield* PluginHooks.Service
       const session = yield* newSession
       const event = hookEvent(session.id)
@@ -660,7 +647,6 @@ describe("ClaudeAgentPlugin session hooks", () => {
       )
       yield* config.setEntries([Option.getOrThrow(document)])
       yield* addPlugin(FakeIO.make({ claude: FakeClaude.make([]) }))
-      yield* addAgents
       const hooks = yield* PluginHooks.Service
       const session = yield* newSession
       for (const kind of ["context", "compaction"] as const) {
@@ -670,17 +656,16 @@ describe("ClaudeAgentPlugin session hooks", () => {
     }),
   )
 
-  it.live("passes the agent's role to Claude on every kind of request", () =>
+  it.live("keeps the resolved OpenCode agent prompt on chats and branches", () =>
     Effect.gen(function* () {
       yield* addPlugin(FakeIO.make({ claude: FakeClaude.make([]) }))
-      yield* addAgents
       const hooks = yield* PluginHooks.Service
       const session = yield* newSession
       for (const kind of ["context", "generate", "compaction"] as const) {
-        const reviewer = yield* hooks.trigger("session", kind, hookEvent(session.id, "reviewer"))
-        expect(reviewer.options[ClaudeSystemPrompt.AGENT_OPTION]).toBe("You review code.")
-        const build = yield* hooks.trigger("session", kind, hookEvent(session.id, "build"))
-        expect(build.options[ClaudeSystemPrompt.AGENT_OPTION]).toBe("")
+        const event = hookEvent(session.id, "reviewer")
+        event.system = [SystemPart.make("You review code.")]
+        const request = yield* hooks.trigger("session", kind, event)
+        expect(request.system.map((part) => part.text)).toEqual(["You review code."])
       }
     }),
   )
@@ -688,7 +673,6 @@ describe("ClaudeAgentPlugin session hooks", () => {
   it.live("passes opencode's instructions to Claude, except the date and environment Claude Code writes itself", () =>
     Effect.gen(function* () {
       yield* addPlugin(FakeIO.make({ claude: FakeClaude.make([]) }))
-      yield* addAgents
       const hooks = yield* PluginHooks.Service
       const event = hookEvent((yield* newSession).id)
       event.system = [
@@ -710,7 +694,11 @@ describe("ClaudeAgentPlugin session hooks", () => {
         SystemPart.make("PLUGIN-PART"),
       ]
       const context = yield* hooks.trigger("session", "context", event)
-      expect(context.options[ClaudeSystemPrompt.INSTRUCTIONS_OPTION]).toBe("SKILLS\n\nTEMPORARY\n\nENTRY\n\nPLUGIN-PART")
+      expect(context.system.map((part) => part.text)).toEqual([
+        "OPENCODE-PROMPT",
+        "SKILLS\n\nTEMPORARY\n\nENTRY",
+        "PLUGIN-PART",
+      ])
     }),
   )
 
