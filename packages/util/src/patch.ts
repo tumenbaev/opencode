@@ -114,8 +114,17 @@ export function parse(patchText: string): Result.Result<ReadonlyArray<Hunk>, Par
         }
         next++
       }
-      const parsed = parseUpdate(lines, next, end, path, index)
+      const parsed = parseUpdate(lines, next, end)
       if ("error" in parsed) return Result.fail(parsed.error)
+      if (parsed.chunks.length === 0 && !movePath) {
+        return Result.fail(
+          new InvalidHunkError({
+            line: header,
+            lineNumber: index + 1,
+            reason: `Update file hunk for path '${path}' is empty`,
+          }),
+        )
+      }
       hunks.push({ type: "update", path, movePath, chunks: parsed.chunks })
       index = parsed.next
       continue
@@ -125,11 +134,17 @@ export function parse(patchText: string): Result.Result<ReadonlyArray<Hunk>, Par
   return Result.succeed(hunks)
 }
 
-export function derive(path: string, chunks: ReadonlyArray<UpdateFileChunk>, original: string): FileUpdate {
+/** Throws on the first chunk that fails, or with `failures` skips failed chunks and adds their errors to it. */
+export function derive(
+  path: string,
+  chunks: ReadonlyArray<UpdateFileChunk>,
+  original: string,
+  failures?: string[],
+): FileUpdate {
   const source = Bom.split(original)
   const lines = source.text.split("\n")
   if (lines.at(-1) === "") lines.pop()
-  const replacements = computeReplacements(lines, path, chunks)
+  const replacements = computeReplacements(lines, path, chunks, failures)
   for (const [start, remove, insert] of replacements.reverse()) lines.splice(start, remove, ...insert)
   // The split removed the file's terminating newline, so restore exactly one and keep any trailing blank line.
   lines.push("")
@@ -171,8 +186,6 @@ function parseUpdate(
   lines: ReadonlyArray<string>,
   start: number,
   end: number,
-  path: string,
-  hunk: number,
 ): { chunks: ReadonlyArray<UpdateFileChunk>; next: number } | { error: InvalidHunkError } {
   const chunks: Array<{
     oldLines: string[]
@@ -235,7 +248,10 @@ function parseUpdate(
       chunks.push({
         oldLines: [],
         newLines: [],
-        changeContext: updateLine === "@@" ? undefined : updateLine.slice("@@ ".length),
+        changeContext:
+          updateLine === "@@" || /^@@ -\d+(?:,\d+)? \+\d+(?:,\d+)? @@(?: .*)?$/.test(updateLine)
+            ? undefined
+            : updateLine.slice("@@ ".length),
       })
       index++
       continue
@@ -275,17 +291,8 @@ function parseUpdate(
       }),
     }
   }
-  if (chunks.length === 0) {
-    return {
-      error: new InvalidHunkError({
-        line: lines[hunk]!.trim(),
-        lineNumber: hunk + 1,
-        reason: `Update file hunk for path '${path}' is empty`,
-      }),
-    }
-  }
-  const last = chunks.at(-1)!
-  if (last.oldLines.length === 0 && last.newLines.length === 0) {
+  const last = chunks.at(-1)
+  if (last && last.oldLines.length === 0 && last.newLines.length === 0) {
     const line = lines[index]!.trim()
     return {
       error: new InvalidHunkError({
@@ -310,40 +317,76 @@ function isBoundary(line: string) {
   )
 }
 
-function computeReplacements(lines: ReadonlyArray<string>, path: string, chunks: ReadonlyArray<UpdateFileChunk>) {
+function computeReplacements(
+  lines: ReadonlyArray<string>,
+  path: string,
+  chunks: ReadonlyArray<UpdateFileChunk>,
+  failures?: string[],
+) {
   const replacements: Array<readonly [start: number, remove: number, insert: ReadonlyArray<string>]> = []
   let lineIndex = 0
+  let skipped = false
   for (const chunk of chunks) {
+    try {
+      // After a skipped hunk the position is unknown, so the first match may be the wrong one.
+      const error = apply(chunk, skipped)
+      if (!error) continue
+      // The hunk may be out of file order, so search the whole file.
+      if (!skipped && lineIndex > 0 && !apply(chunk, true)) continue
+      throw new Error(error)
+    } catch (error) {
+      if (!failures) throw error
+      failures.push(error instanceof Error ? error.message : String(error))
+      skipped = true
+    }
+  }
+  return replacements.sort((left, right) => left[0] - right[0])
+
+  function apply(chunk: UpdateFileChunk, retry = false) {
+    let start = retry ? 0 : lineIndex
     if (chunk.changeContext) {
-      const context = seek(lines, [chunk.changeContext], lineIndex)
-      if (context === -1) throw new Error(`Failed to find context '${chunk.changeContext}' in ${path}`)
-      lineIndex = context + 1
+      const context = seek(lines, [chunk.changeContext], start, false, retry ? path : undefined)
+      if (context === -1) return `Failed to find context '${chunk.changeContext}' in ${path}`
+      start = context + 1
     }
     if (chunk.oldLines.length === 0) {
       replacements.push([lines.length, 0, chunk.newLines])
-      continue
+      lineIndex = Math.max(lineIndex, start)
+      return
     }
+    // A unique context already selects the first match after it.
+    const uniqueIn = retry && !chunk.changeContext ? path : undefined
     let oldLines = chunk.oldLines
     let newLines = chunk.newLines
-    let found = seek(lines, oldLines, lineIndex, chunk.endOfFile)
+    let found = seek(lines, oldLines, start, chunk.endOfFile, uniqueIn)
     if (found === -1 && oldLines.at(-1) === "") {
       oldLines = oldLines.slice(0, -1)
       if (newLines.at(-1) === "") newLines = newLines.slice(0, -1)
-      found = seek(lines, oldLines, lineIndex, chunk.endOfFile)
+      found = seek(lines, oldLines, start, chunk.endOfFile, uniqueIn)
     }
     if (found === -1 && chunk.oldLines.every((line) => line === "")) {
       const expected =
         chunk.oldLines.length === 1 ? "an expected blank line" : `${chunk.oldLines.length} consecutive blank lines`
-      throw new Error(`Failed to find ${expected} in ${path}`)
+      return `Failed to find ${expected} in ${path}`
     }
-    if (found === -1) throw new Error(`Failed to find expected lines in ${path}:\n${chunk.oldLines.join("\n")}`)
+    if (found === -1) return `Failed to find expected lines in ${path}:\n${chunk.oldLines.join("\n")}`
+    const end = found + oldLines.length
+    if (retry && replacements.some(([at, count]) => found < at + count && at < end))
+      throw new Error(`Hunk overlaps an earlier hunk in ${path}:\n${chunk.oldLines.join("\n")}`)
     replacements.push([found, oldLines.length, newLines])
-    lineIndex = found + oldLines.length
+    // Never move back, so later hunks can't match lines that are already replaced.
+    lineIndex = Math.max(lineIndex, end)
   }
-  return replacements.sort((left, right) => left[0] - right[0])
 }
 
-function seek(lines: ReadonlyArray<string>, pattern: ReadonlyArray<string>, start: number, eof = false) {
+/** The first match, or with `uniqueIn` (the path for the error) the only one. */
+function seek(
+  lines: ReadonlyArray<string>,
+  pattern: ReadonlyArray<string>,
+  start: number,
+  eof = false,
+  uniqueIn?: string,
+) {
   if (pattern.length === 0) return -1
   if (eof) {
     const offset = lines.length - pattern.length
@@ -354,9 +397,19 @@ function seek(lines: ReadonlyArray<string>, pattern: ReadonlyArray<string>, star
     return -1
   }
   for (const compare of [exact, rstrip, trim, normalized]) {
+    let count = 0
+    let found = -1
     for (let offset = start; offset <= lines.length - pattern.length; offset++) {
-      if (matches(lines, pattern, offset, compare)) return offset
+      if (!matches(lines, pattern, offset, compare)) continue
+      if (uniqueIn === undefined) return offset
+      found = offset
+      count++
     }
+    if (count > 1)
+      throw new Error(
+        `Found ${count} matches in ${uniqueIn} for a hunk that is out of file order or follows a failed hunk, but expected exactly one. Add more surrounding context or list hunks in file order:\n${pattern.join("\n")}`,
+      )
+    if (count === 1) return found
   }
   return -1
 }

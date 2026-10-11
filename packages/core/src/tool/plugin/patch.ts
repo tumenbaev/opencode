@@ -3,7 +3,7 @@ export * as PatchTool from "./patch.js"
 import type { Context } from "@opencode/plugin/effect/plugin"
 import { ToolFailure } from "@opencode/ai/effect"
 import { FileDiff } from "@opencode/schema/file-diff"
-import { Effect, Result, Schema } from "effect"
+import { Effect, Schema } from "effect"
 import { Bom } from "@opencode/util/bom"
 import { Flag } from "../../flag.js"
 import { toolFailure } from "../runtime.js"
@@ -22,6 +22,10 @@ export const name = "patch"
 export const Input = Schema.Struct({
   patchText: Schema.String.annotate({
     description: "The full patch text describing add, update, and delete operations",
+  }),
+  workdir: Schema.optionalKey(Schema.String).annotate({
+    description:
+      "Base for relative paths, including moves. For another repository, set this to its absolute path. Defaults to the session workdir.",
   }),
 })
 
@@ -72,35 +76,27 @@ export const Plugin = {
             : { codemode: false, permission: "edit" },
           description: DESCRIPTION,
           input: Input,
-          freeform: { type: "lark", grammar: GRAMMAR },
+          freeform: { type: "lark", grammar: GRAMMAR, field: "patchText" },
           output: Output,
           execute: (input, context) => {
             const completed: string[] = []
-            const parsed = Patch.parse(input.patchText)
-            // The lock is taken before any path resolves, because resolving asks for approval one hunk at a time.
-            // The lock locates each typed path, so one that names a machine locks on that machine.
-            const lockTargets = Result.isSuccess(parsed)
-              ? parsed.success.flatMap((hunk) => [
-                  hunk.path,
-                  ...(hunk.type === "update" && hunk.movePath ? [hunk.movePath] : []),
-                ])
-              : []
+            // Hunks that did not match. Everything else still applies, and the call fails with these at the end.
+            const failures: string[] = []
+            const hunkFailure = () => `Some hunks failed to apply:\n\n${failures.join("\n\n")}`
             const fail = (operation: string, error: unknown) => {
               return new ToolFailure({
-                message: `${operation}: ${errorMessage(error)}${completed.length ? `. Completed before failure: ${completed.join(", ")}` : ""}`,
+                message: `${operation}: ${errorMessage(error)}${completed.length ? `. Completed before failure: ${completed.join(", ")}` : ""}${failures.length ? `\n\n${hunkFailure()}` : ""}`,
               })
             }
-            return Effect.gen(function* () {
-              if (!input.patchText) return yield* new ToolFailure({ message: "patchText is required" })
-              const hunks = yield* Effect.fromResult(parsed).pipe(
-                Effect.mapError((error) => new ToolFailure({ message: `patch verification failed: ${error.message}` })),
-              )
-              if (hunks.length === 0) {
-                return yield* new ToolFailure({ message: "patch rejected: empty patch" })
-              }
+            const apply = Effect.fnUntraced(function* (
+              hunks: ReadonlyArray<Patch.Hunk>,
+              approved: ReadonlyMap<string, FileAccess.Target>,
+            ) {
               const prepared: Prepared[] = []
               const updates = new Map<string, { target: FileAccess.Target; content: string | null }>()
               const resolveTarget = Effect.fnUntraced(function* (value: string) {
+                const known = approved.get(value)
+                if (known) return known
                 const target = yield* access.resolve({ path: value, kind: "file" })
                 if (!target.externalDirectory) return target
                 yield* access.authorizeExternal([target], context, {
@@ -169,12 +165,16 @@ export const Plugin = {
                       return Bom.join(content.text, content.bom)
                     }))
                   const before = Bom.split(original).text
+                  const errors: string[] = []
                   const update = yield* Effect.try({
-                    try: () => Patch.derive(hunk.path, hunk.chunks, original),
+                    // The file moves even when its hunks fail, so errors name the path to retry them at.
+                    try: () => Patch.derive(hunk.movePath ?? hunk.path, hunk.chunks, original, errors),
                     catch: (error) => new ToolFailure({ message: `patch verification failed: ${errorMessage(error)}` }),
                   })
+                  failures.push(...errors)
                   const move = hunk.movePath ? yield* resolveTarget(hunk.movePath) : undefined
                   const moveTarget = move && FileAccess.key(move) !== file ? move : undefined
+                  if (!moveTarget && errors.length > 0 && errors.length === hunk.chunks.length) return
                   const next = Patch.joinBom(update.content, update.bom)
                   prepared.push({
                     ...hunk,
@@ -192,6 +192,8 @@ export const Plugin = {
                   }
                 }).pipe(Effect.mapError(toolFailure(`Unable to prepare patch at ${hunk.path}`)))
               }
+              if (prepared.length === 0)
+                return yield* new ToolFailure({ message: `patch verification failed: ${failures.join("\n\n")}` })
 
               const patchFiles = prepared.map((change) => patchFile(change))
               const targets = prepared.flatMap((change) => [
@@ -282,6 +284,11 @@ export const Plugin = {
                 const target = change.type === "update" && change.moveTarget ? change.moveTarget : change.target
                 return patchFile(change, formatted.get(FileAccess.key(target)))
               })
+              if (failures.length > 0)
+                return yield* new ToolFailure({
+                  message: hunkFailure(),
+                  metadata: { files },
+                })
               return {
                 // The multi-file patch contract intentionally leaves structured output empty.
                 output: {},
@@ -293,7 +300,41 @@ export const Plugin = {
                 ].join("\n"),
                 metadata: { files },
               }
-            }).pipe(fileMutation.withLock(lockTargets), Effect.mapError(toolFailure("Unable to apply patch")))
+            })
+            return Effect.gen(function* () {
+              if (!input.patchText) return yield* new ToolFailure({ message: "patchText is required" })
+              const hunks = yield* Effect.fromResult(Patch.parse(input.patchText)).pipe(
+                Effect.mapError((error) => new ToolFailure({ message: `patch verification failed: ${error.message}` })),
+              )
+              if (hunks.length === 0) return yield* new ToolFailure({ message: "patch rejected: empty patch" })
+              const paths = hunks.flatMap((hunk) => [
+                hunk.path,
+                ...(hunk.type === "update" && hunk.movePath ? [hunk.movePath] : []),
+              ])
+              const approved = new Map<string, FileAccess.Target>()
+              if (input.workdir !== undefined) {
+                if (!input.workdir.trim())
+                  return yield* new ToolFailure({ message: "Working directory path must not be empty." })
+                const workdir = yield* access.resolve({ path: input.workdir, kind: "directory" })
+                // Approve, lock and edit the same targets, including moves outside the workdir.
+                for (const path of new Set(paths))
+                  approved.set(path, yield* access.resolve({ path, workdir, kind: "file" }))
+                yield* access.authorizeExternal([workdir, ...approved.values()], context, {
+                  filepath: workdir.absolute,
+                })
+                const type = yield* Environment.typeFollowing(workdir.environment.files, workdir.absolute).pipe(
+                  Effect.catchTag("Environment.NotFound", () =>
+                    Effect.fail(new ToolFailure({ message: `Working directory does not exist: ${workdir.absolute}` })),
+                  ),
+                )
+                if (type !== "directory")
+                  return yield* new ToolFailure({
+                    message: `Working directory is not a directory: ${workdir.absolute}`,
+                  })
+              }
+              const lockTargets = approved.size ? [...approved.values()] : paths
+              return yield* apply(hunks, approved).pipe(fileMutation.withLock(lockTargets))
+            }).pipe(Effect.mapError(toolFailure("Unable to apply patch")))
           },
         }),
       )

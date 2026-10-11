@@ -25,6 +25,8 @@ export const ResolveInput = Schema.Struct({
   kind: Kind.pipe(Schema.optional),
   /** The directory and machine the text was written in, for a path derived from an existing target. */
   base: Environment.Place.pipe(Schema.optional),
+  /** Override the origin of typed paths without changing the session's permission boundary. */
+  workdir: Environment.Place.pipe(Schema.optional),
 })
 export type ResolveInput = typeof ResolveInput.Type
 
@@ -252,7 +254,7 @@ const layer = Layer.effect(
     const resolve = Effect.fn("FileAccess.resolve")(function* (input: ResolveInput) {
       const enabled = yield* flags.enabled("machines")
       const workingDirectory = yield* currentWorkingDirectory
-      const located = yield* place(input.path, input.base, enabled, workingDirectory)
+      const located = yield* place(input.path, input.base, enabled, input.workdir ?? workingDirectory)
       // A machine path is another machine's absolute path: it is never internal to this Location and never this server's.
       if (located.place.environment.id !== environment.id) {
         const inside =

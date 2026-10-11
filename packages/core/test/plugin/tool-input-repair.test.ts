@@ -123,7 +123,7 @@ describe("tool input repair plugin", () => {
       expect(input.closed.extra).toBeTrue()
       expect(input.items[0]?.extra).toBeTrue()
       expect((yield* run({ extra: true }, { ...object({}), additionalProperties: false })).input).toEqual({})
-      // Only shell keeps a `cwd` as its `workdir`; other tools drop it like any extra key.
+      // Only shell and patch keep a `cwd` as their `workdir`.
       const shell = {
         ...object({ command: { type: "string" }, workdir: { type: "string" } }),
         additionalProperties: false,
@@ -133,6 +133,14 @@ describe("tool input repair plugin", () => {
         workdir: "/w",
       })
       expect((yield* run({ command: "pwd", cwd: "/w" }, shell)).input).toEqual({ command: "pwd" })
+      const patch = {
+        ...object({ patchText: { type: "string" }, workdir: { type: "string" } }),
+        additionalProperties: false,
+      }
+      expect((yield* run({ patchText: "...", cwd: "/repo" }, patch, "patch")).input).toEqual({
+        patchText: "...",
+        workdir: "/repo",
+      })
     }),
   )
 
