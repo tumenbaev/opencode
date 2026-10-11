@@ -1831,8 +1831,7 @@ describe("ShellTool", () => {
           Effect.gen(function* () {
             const definitions = yield* toolDefinitions(registry)
             const definition = definitions.find((tool) => tool.name === "shell")
-            expect(definition?.description).toStartWith("Execute a shell command and return its output.")
-            expect(definition?.description).toContain(ShellPersistent.wording.cleanup)
+            expect(definition?.description).not.toContain(ShellPersistent.wording.cleanup)
             expect(definition?.inputSchema).not.toHaveProperty("properties.timeout.maximum")
             expect(definition?.inputSchema).toHaveProperty("properties.persistent")
             // Code Mode receives the declared output schema, including the command output text and truncation flag.
@@ -4010,7 +4009,6 @@ describe("ShellTool persistent shells", () => {
           Effect.gen(function* () {
             const definitions = yield* toolDefinitions(registry)
             const definition = definitions.find((tool) => tool.name === "shell")
-            expect(definition?.description).toContain(ShellPersistent.wording.cleanup)
             expect(definition?.inputSchema).toHaveProperty("properties.background")
             expect(definition?.inputSchema).toHaveProperty(
               "properties.persistent.description",

@@ -104,7 +104,7 @@ export const Input = Schema.Struct({
   }),
   background: Schema.optionalKey(Schema.Boolean).annotate({
     description:
-      "Run the command in the background and return immediately (useful for dev servers and long-running builds). You do not need to use '&' at the end of the command when using this parameter. You will be notified when it completes. DO NOT poll for completion.",
+      "Run the command in the background and return immediately. You do not need to use '&' at the end of the command when using this parameter. You will be notified when it completes. DO NOT poll for completion.",
   }),
 })
 
@@ -985,7 +985,7 @@ export const Plugin = {
               output: StructuredOutput,
             },
           },
-          description: description(shellName),
+          description: shellName ? `Uses ${shellName}` : "",
           input: PersistentInput,
           output: StructuredOutput,
           execute,
