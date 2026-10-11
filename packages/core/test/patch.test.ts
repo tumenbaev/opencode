@@ -52,6 +52,43 @@ describe("Patch", () => {
     ])
   })
 
+  test("parses a file move without content hunks", () => {
+    expect(parse("*** Begin Patch\n*** Update File: old.txt\n*** Move to: new.txt\n*** End Patch")).toEqual([
+      { type: "update", path: "old.txt", movePath: "new.txt", chunks: [] },
+    ])
+  })
+
+  test("parses consecutive file moves without content hunks", () => {
+    expect(
+      parse(
+        "*** Begin Patch\n*** Update File: old.txt\n*** Move to: new.txt\n*** Update File: old2.txt\n*** Move to: new2.txt\n*** End Patch",
+      ),
+    ).toEqual([
+      { type: "update", path: "old.txt", movePath: "new.txt", chunks: [] },
+      { type: "update", path: "old2.txt", movePath: "new2.txt", chunks: [] },
+    ])
+  })
+
+  test("parses moves without content hunks alongside other operations", () => {
+    expect(
+      parse(
+        "*** Begin Patch\n*** Update File: first.txt\n*** Move to: moved-first.txt\n*** Add File: added.txt\n+added\n*** Update File: second.txt\n*** Move to: moved-second.txt\n*** Delete File: deleted.txt\n*** Update File: third.txt\n*** Move to: moved-third.txt\n*** Update File: updated.txt\n@@\n-before\n+after\n*** End Patch",
+      ),
+    ).toEqual([
+      { type: "update", path: "first.txt", movePath: "moved-first.txt", chunks: [] },
+      { type: "add", path: "added.txt", contents: "added\n" },
+      { type: "update", path: "second.txt", movePath: "moved-second.txt", chunks: [] },
+      { type: "delete", path: "deleted.txt" },
+      { type: "update", path: "third.txt", movePath: "moved-third.txt", chunks: [] },
+      {
+        type: "update",
+        path: "updated.txt",
+        movePath: undefined,
+        chunks: [{ oldLines: ["before"], newLines: ["after"], changeContext: undefined }],
+      },
+    ])
+  })
+
   test("identifies the missing patch boundary", () => {
     expect(() => parse("This is not a valid patch")).toThrow("The first line of the patch must be '*** Begin Patch'")
     expect(() => parse("*** Begin Patch\n*** Add File: add.txt\n+added")).toThrow(
@@ -216,6 +253,86 @@ describe("Patch", () => {
         "line 1\nline 2\nline 3\nline 4\n",
       ).content,
     ).toBe("line 1\nLINE 2\nline 3\nLINE 4\n")
+  })
+
+  test("applies chunks that are out of file order", () => {
+    expect(
+      Patch.derive(
+        "update.txt",
+        [
+          { oldLines: ["end"], newLines: ["END"] },
+          { oldLines: ["x"], newLines: ["X"], changeContext: "fn" },
+        ],
+        "x\nfn\nx\nend\n",
+      ).content,
+    ).toBe("x\nfn\nX\nEND\n")
+    // Later chunks keep searching forward.
+    expect(
+      Patch.derive(
+        "update.txt",
+        [
+          { oldLines: ["c"], newLines: ["C"] },
+          { oldLines: ["a"], newLines: ["A", "A2"] },
+          { oldLines: ["x"], newLines: ["X"] },
+        ],
+        "a\nx\nc\nx\n",
+      ).content,
+    ).toBe("A\nA2\nx\nC\nX\n")
+  })
+
+  test("rejects an ambiguous out-of-order chunk", () => {
+    const last = { oldLines: ["end"], newLines: ["END"] }
+    expect(() => Patch.derive("update.txt", [last, { oldLines: ["x"], newLines: ["X"] }], "x\na\nx\nend\n")).toThrow(
+      "Found 2 matches in update.txt for a hunk that is out of file order",
+    )
+    expect(() =>
+      Patch.derive("update.txt", [last, { oldLines: ["x"], newLines: ["X"], changeContext: "fn" }], "fn\nfn\nx\nend\n"),
+    ).toThrow("Found 2 matches in update.txt for a hunk that is out of file order")
+  })
+
+  test("rejects an out-of-order chunk that overlaps an earlier one", () => {
+    expect(() =>
+      Patch.derive(
+        "update.txt",
+        [
+          { oldLines: ["b", "c"], newLines: ["b", "C"] },
+          { oldLines: ["a", "b"], newLines: ["A", "b"] },
+        ],
+        "a\nb\nc\n",
+      ),
+    ).toThrow("Hunk overlaps an earlier hunk in update.txt")
+  })
+
+  test("collects failed chunks and applies the rest, but throws on the first without a collector", () => {
+    const chunks = [
+      { oldLines: ["missing"], newLines: ["x"] },
+      { oldLines: ["a"], newLines: ["A"] },
+      { oldLines: ["b"], newLines: ["x"], changeContext: "nowhere" },
+      { oldLines: ["c"], newLines: ["C"] },
+    ]
+    const failures: string[] = []
+    expect(Patch.derive("update.txt", chunks, "a\nb\nc\n", failures).content).toBe("A\nb\nC\n")
+    expect(failures).toEqual([
+      "Failed to find expected lines in update.txt:\nmissing",
+      "Failed to find context 'nowhere' in update.txt",
+    ])
+    expect(() => Patch.derive("update.txt", chunks, "a\nb\nc\n")).toThrow(
+      "Failed to find expected lines in update.txt:\nmissing",
+    )
+  })
+
+  test("requires a unique match after a failed chunk", () => {
+    const failures: string[] = []
+    const chunks = [
+      { oldLines: ["missing"], newLines: ["y"] },
+      { oldLines: ["x"], newLines: ["X"] },
+      { oldLines: ["b"], newLines: ["B"] },
+    ]
+    expect(Patch.derive("update.txt", chunks, "x\na\nx\nb\n", failures).content).toBe("x\na\nx\nB\n")
+    expect(failures).toEqual([
+      "Failed to find expected lines in update.txt:\nmissing",
+      expect.stringContaining("Found 2 matches in update.txt for a hunk that is out of file order or follows a failed"),
+    ])
   })
 
   test.each(["", "original\n"])("preserves equal-offset insertion order and frozen chunks for %j", (original) => {
@@ -462,16 +579,17 @@ describe("Patch", () => {
       "Invalid hunk at line 2: Update file hunk for path 'file.txt' is empty",
     )
     expect(() =>
-      parse(
-        "*** Begin Patch\n*** Update File: old.txt\n*** Move to: new.txt\n*** Delete File: other.txt\n*** End Patch",
-      ),
-    ).toThrow("Invalid hunk at line 2: Update file hunk for path 'old.txt' is empty")
+      parse("*** Begin Patch\n*** Update File: file.txt\n*** Delete File: other.txt\n*** End Patch"),
+    ).toThrow("Invalid hunk at line 2: Update file hunk for path 'file.txt' is empty")
     expect(() => parse("*** Begin Patch\n*** Update File: file.txt\n*** End of File\n*** End Patch")).toThrow(
       "Invalid hunk at line 2: Update file hunk for path 'file.txt' is empty",
     )
   })
 
   test("rejects an empty update chunk", () => {
+    expect(() => parse("*** Begin Patch\n*** Update File: old.txt\n*** Move to: new.txt\n@@\n*** End Patch")).toThrow(
+      "Invalid hunk at line 5: Update hunk does not contain any lines",
+    )
     expect(() => parse("*** Begin Patch\n*** Update File: file.txt\n@@\n*** End Patch")).toThrow(
       "Invalid hunk at line 4: Update hunk does not contain any lines",
     )

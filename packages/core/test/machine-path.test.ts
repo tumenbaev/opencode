@@ -572,9 +572,18 @@ on.effect("reads, writes, edits, patches and lists a machine's files, leaving th
           }),
         ),
       ).toMatchObject({ status: "completed", metadata: { files: [{ file: "gpu:/work/a.txt" }] } })
+      expect(
+        yield* executeTool(
+          registry,
+          call("patch", {
+            workdir: "gpu:/work",
+            patchText: "*** Begin Patch\n*** Update File: new.txt\n*** Move to: moved.txt\n*** End Patch",
+          }),
+        ),
+      ).toMatchObject({ status: "completed", metadata: { files: [{ file: "gpu:/work/moved.txt" }] } })
 
       expect(text((yield* machine.files.read("/work/a.txt")).bytes)).toBe("gamma\n")
-      expect(text((yield* machine.files.read("/work/new.txt")).bytes)).toBe("created\n")
+      expect(text((yield* machine.files.read("/work/moved.txt")).bytes)).toBe("created\n")
       expect(tools.processes).toEqual([])
       expect(yield* Effect.promise(() => fs.readdir(tmp.path))).toEqual([])
       expect(worker.runs).toEqual([])

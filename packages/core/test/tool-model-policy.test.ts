@@ -62,7 +62,7 @@ describe("modelTools", () => {
       })
   })
 
-  test("keeps edit and write instead of patch for gpt-4 and gpt-oss models", () => {
+  test("gives patch to gpt-4 and gpt-oss models", () => {
     for (const model of [
       makeModel("openai", "gpt-4.1"),
       makeModel("openrouter", "openai/gpt-oss-120b"),
@@ -70,7 +70,7 @@ describe("modelTools", () => {
     ])
       expect(policy(model)).toEqual({
         direct: [],
-        hidden: ["glob", "grep", "handoff", "patch"],
+        hidden: ["edit", "glob", "grep", "handoff", "write"],
       })
   })
 
@@ -84,7 +84,7 @@ describe("modelTools", () => {
     ])
       expect(policy(model)).toEqual({
         direct: [],
-        hidden: ["glob", "grep", "handoff", "patch"],
+        hidden: ["edit", "glob", "grep", "handoff", "write"],
       })
   })
 
@@ -96,7 +96,7 @@ describe("modelTools", () => {
     })
     expect(policy(makeModel("claude-agent", "opus"), false, false)).toEqual({
       direct,
-      hidden: ["handoff", "patch", "websearch"],
+      hidden: ["edit", "handoff", "websearch", "write"],
     })
   })
 
@@ -246,6 +246,16 @@ describe("SessionContext.select model tool policy", () => {
     }),
   )
 
+  defaultIt.effect("does not restore permission-filtered editing tools", () =>
+    Effect.gen(function* () {
+      const { select } = yield* setupContext
+      const selected = yield* select("anthropic", "claude-sonnet-4-5", [
+        { action: "edit", resource: "*", effect: "deny" },
+      ])
+      for (const name of ["patch", "edit", "write"]) expect(names(selected)).not.toContain(name)
+    }),
+  )
+
   codeModeIt.effect(
     "places tools per model, propagates Code Mode to MCP instructions, and uses configured ref fallback",
     () =>
@@ -291,11 +301,11 @@ describe("SessionContext.select model tool policy", () => {
 
         const claude = yield* select("anthropic", "claude-sonnet-4-5")
         expect(names(claude)).toEqual(["execute"])
-        expect(paths(claude).join(",")).toBe("alpha.search,edit,opencode.session_move,read,shell,websearch,write")
+        expect(paths(claude).join(",")).toBe("alpha.search,opencode.session_move,patch,read,shell,websearch")
 
         const deepseek = yield* select("deepseek", "deepseek-reasoner")
         expect(names(deepseek)).toEqual(["execute"])
-        expect(paths(deepseek).join(",")).toBe("alpha.search,edit,opencode.session_move,read,shell,websearch,write")
+        expect(paths(deepseek).join(",")).toBe("alpha.search,opencode.session_move,patch,read,shell,websearch")
 
         yield* websearch.select(false)
         expect(paths(yield* select("openai", "gpt-5"))).not.toContain("websearch")
@@ -338,7 +348,7 @@ describe("SessionContext.select model tool policy", () => {
       expect(names(gpt)).toEqual(["execute"])
 
       const deepseek = yield* select("deepseek", "deepseek-reasoner")
-      expect(names(deepseek).join(",")).toBe("edit,glob,grep,read,shell,websearch,write,execute")
+      expect(names(deepseek).join(",")).toBe("glob,grep,patch,read,shell,websearch,execute")
       expect(deepseek.tools.definitions.find((tool) => tool.name === "read")?.description).toBe("Direct read")
     }),
   )
