@@ -240,7 +240,7 @@ describe("SessionContext.select model tool policy", () => {
     Effect.gen(function* () {
       const { select } = yield* setupContext
       const gpt = yield* select("openai", "gpt-5")
-      expect(names(gpt).join(",")).toBe("glob,grep,patch,read,shell,websearch,execute")
+      expect(names(gpt).join(",")).toBe("glob,grep,patch,read,shell,websearch,execute,describe")
       expect(gpt.tools.definitions.find((tool) => tool.name === "read")?.description).toBe("Direct read")
       expect(paths(gpt)).toEqual(["alpha.search", "opencode.session_move"])
     }),
@@ -272,7 +272,7 @@ describe("SessionContext.select model tool policy", () => {
         }
 
         const gpt = yield* select("openai", "gpt-5")
-        expect(names(gpt)).toEqual(["execute"])
+        expect(names(gpt)).toEqual(["execute", "describe"])
         const gptListings = codeModeListings(gpt.tools.codeModeCatalog!)
         expect(gptListings.map((entry) => entry.path)).toEqual([
           "alpha.search",
@@ -300,11 +300,11 @@ describe("SessionContext.select model tool policy", () => {
         for (const name of ["glob", "grep"]) expect(names(deepseekDirect)).toContain(name)
 
         const claude = yield* select("anthropic", "claude-sonnet-4-5")
-        expect(names(claude)).toEqual(["execute"])
+        expect(names(claude)).toEqual(["execute", "describe"])
         expect(paths(claude).join(",")).toBe("alpha.search,opencode.session_move,patch,read,shell,websearch")
 
         const deepseek = yield* select("deepseek", "deepseek-reasoner")
-        expect(names(deepseek)).toEqual(["execute"])
+        expect(names(deepseek)).toEqual(["execute", "describe"])
         expect(paths(deepseek).join(",")).toBe("alpha.search,opencode.session_move,patch,read,shell,websearch")
 
         yield* websearch.select(false)
@@ -345,17 +345,17 @@ describe("SessionContext.select model tool policy", () => {
     Effect.gen(function* () {
       const { select } = yield* setupContext
       const gpt = yield* select("openai", "gpt-5")
-      expect(names(gpt)).toEqual(["execute"])
+      expect(names(gpt)).toEqual(["execute", "describe"])
 
       const deepseek = yield* select("deepseek", "deepseek-reasoner")
-      expect(names(deepseek).join(",")).toBe("glob,grep,patch,read,shell,websearch,execute")
+      expect(names(deepseek).join(",")).toBe("glob,grep,patch,read,shell,websearch,execute,describe")
       expect(deepseek.tools.definitions.find((tool) => tool.name === "read")?.description).toBe("Direct read")
     }),
   )
   offIt.effect("keeps the explore agent's tools direct with execute when full_codemode is off", () =>
     Effect.gen(function* () {
       const selected = yield* selectExplore
-      expect(names(selected).join(",")).toBe("glob,grep,read,shell,websearch,execute")
+      expect(names(selected).join(",")).toBe("glob,grep,read,shell,websearch,execute,describe")
       expect(paths(selected)).toEqual([])
     }),
   )
@@ -363,7 +363,7 @@ describe("SessionContext.select model tool policy", () => {
   codeModeIt.effect("gives the explore agent Code Mode without write access", () =>
     Effect.gen(function* () {
       const selected = yield* selectExplore
-      expect(names(selected)).toEqual(["execute"])
+      expect(names(selected)).toEqual(["execute", "describe"])
       expect(paths(selected)).toEqual(["read", "shell", "websearch"])
 
       const result = yield* selected.tools.execute({

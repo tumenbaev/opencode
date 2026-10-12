@@ -9,7 +9,7 @@ import type { SessionRequestKind } from "@opencode/plugin/effect/session"
 import { CodeModeAgents } from "../codemode/agents.js"
 import { CodeModeApi } from "../codemode/api.js"
 import { CodeModeFile } from "../codemode/file.js"
-import { CodeModeInstructions } from "../codemode/instructions.js"
+import { CodeModeNames } from "../codemode/names.js"
 import { CodeModeRepl } from "../codemode/repl.js"
 import { CodeModeTool } from "../codemode/tool.js"
 import { BlobStore } from "../blob-store.js"
@@ -282,7 +282,7 @@ const layer = Layer.effect(
         instructions: Instructions.combine([
           // Fork: no tool coaching beyond the short default prompt.
           SessionSystemPrompt.instructions(),
-          CodeModeInstructions.make(tools.codeModeCatalog),
+          CodeModeNames.make(tools.codeModeCatalog),
           CodeModeFile.instructions(mode.full && tools.codeModeCatalog !== undefined),
           CodeModeAgents.instructions(codeModeAgents && tools.codeModeCatalog !== undefined, delegate),
           loaded.mcp,

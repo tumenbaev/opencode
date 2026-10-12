@@ -302,7 +302,7 @@ const description = (full: boolean, repl: boolean, fetch: boolean) =>
       : fetch
         ? "Use `fetch` for HTTP requests. Imports, direct filesystem access, and timers (`setTimeout`, sleep) aren't available; all other external access goes through `tools`."
         : "HTTP `fetch` is denied by permission policy. Imports, direct filesystem access, and timers (`setTimeout`, sleep) aren't available; all other external access goes through `tools`.",
-    'Inside `execute`, call only tools listed in the Code Mode catalog instructions or returned by `search`, via `tools` with their exact paths and signatures; ignore tools shown outside that catalog, which this runtime lacks. Don\'t infer or normalize names; keep bracket notation like `tools.<namespace>["tool-name"](input)`.',
+    'For a tool from the Code Mode catalog, call native `describe` for its exact path and signature. Don\'t infer or normalize names; keep bracket notation like `tools.<namespace>["tool-name"](input)`.',
     "Prefer an explicit `return`; if omitted, the final top-level expression becomes the result.",
     full
       ? "Await every call whose completion matters; pending calls are interrupted when the script ends. Minimize turns: batch all independent calls you already need in one `Promise.allSettled` (all tool calls run concurrently), and chain ready edits with their check in the same script. Do not spend a separate call on each command or edit."
@@ -315,11 +315,28 @@ const description = (full: boolean, repl: boolean, fetch: boolean) =>
           "// @input: readme <<'END'",
           "Run `npm run ${task}` from C:\\work\\app",
           "END",
-          'await tools.write({ path: "README.md", content: inputs.readme })',
-          "A multi-line command works the same way: `tools.shell({ command: inputs.cmd })`.",
+          'await file("README.md").write(inputs.readme)',
+          "Multi-line calls work the same way: `tools.shell({ command: inputs.cmd })` or `tools.patch({ patchText: inputs.patch })`.",
         ]
       : []),
   ].join("\n")
+
+/** Fork: a native tool for the names-only catalog (`CodeModeNames`). */
+export const describe = (inventory: Inventory) =>
+  ({
+    name: "describe",
+    description: "Return a Code Mode tool’s full description and exact callable signature without executing it.",
+    input: Schema.Struct({
+      name: Schema.String.annotate({ description: "Exact canonical name from the Code Mode catalog." }),
+    }),
+    output: Schema.Struct({ description: Schema.String, signature: Schema.String }),
+    execute: ({ name }) =>
+      Effect.suspend(() => {
+        const tool = runtime(inventory).catalog.find((tool) => tool.path === name)
+        if (!tool) return Effect.fail(new ToolError({ message: "Unknown or unavailable tool." }))
+        return Effect.succeed({ output: { description: tool.description, signature: tool.signature } })
+      }),
+  }) satisfies Info
 
 // Mirrors the shell tool's `timeout` and `background`; every script in a session drain runs as a job.
 export const FullInput = Schema.Struct({

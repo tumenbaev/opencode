@@ -501,7 +501,7 @@ describe("LocationServiceMap", () => {
           const media = ["generate_image", "generate_video"]
           const builtIn = (name: string) => name !== "execute" && !media.includes(name)
           const blockedTools = blockedState.tools.map((tool) => tool.name)
-          const expectedBuiltIns = ["cancel", "glob", "grep", "handoff", "question", "skill", "subagent"]
+          const expectedBuiltIns = ["cancel", "describe", "glob", "grep", "handoff", "question", "skill", "subagent"]
           expect(blockedTools.filter(builtIn).sort()).toEqual(expectedBuiltIns)
           const allowedState = yield* update(allowed.path, allowedID)
           expect(allowedState.providers.some((provider) => provider.id === allowedID)).toBe(true)

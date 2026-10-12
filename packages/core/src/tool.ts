@@ -546,6 +546,7 @@ const layer = Layer.effect(
       readonly inventory: CodeModeTool.Inventory
       readonly value: CodeModeCatalog.Inventory
       readonly definition: ToolDefinition
+      readonly describe: { readonly tool: Tool.Info; readonly definition: ToolDefinition }
     }
     let catalogData: Data | undefined
     const catalogs = new Map<string, CachedCatalog>()
@@ -677,10 +678,12 @@ const layer = Layer.effect(
                   offers: (id) => direct.has(id),
                   fetch,
                 })
+                const describe = cached?.describe.tool ?? CodeModeTool.describe(inventory)
                 const entry = cached ?? {
                   inventory,
                   value: CodeModeTool.catalog(inventory),
                   definition: definition(tool),
+                  describe: { tool: describe, definition: definition(describe) },
                 }
                 if (!cached) {
                   if (catalogs.size >= CATALOG_CACHE_LIMIT) {
@@ -689,15 +692,26 @@ const layer = Layer.effect(
                   }
                   catalogs.set(key, entry)
                 }
-                return { tool, inventory, catalog: entry.value, definition: entry.definition }
+                return {
+                  tool,
+                  inventory,
+                  catalog: entry.value,
+                  definition: entry.definition,
+                  describe: entry.describe,
+                }
               })()
+          // Fork: native `describe` comes with `execute`, unless a registered tool is offered under that name.
+          const registered = Array.from(direct)
+          const describe = direct.has("describe") ? undefined : codemode?.describe
+          if (describe) direct.set("describe", describe.tool)
           return {
             ...(codemode === undefined ? {} : { codeModeCatalog: codemode.catalog }),
             definitions: [
-              ...Array.from(direct)
+              ...registered
                 .sort(([left], [right]) => (left < right ? -1 : left > right ? 1 : 0))
                 .map(([name]) => data.definitions.get(name)!),
               ...(codemode ? [codemode.definition] : []),
+              ...(describe ? [describe.definition] : []),
             ],
             execute: Effect.fnUntraced(function* (input: Parameters<Snapshot["execute"]>[0]) {
               const call: Call = {

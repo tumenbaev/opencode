@@ -136,7 +136,7 @@ const testLLM = Layer.unwrap(
             ...part,
             text: part.text.replace(emptyCodeMode, ""),
           })),
-          tools: request.tools.filter((tool) => tool.name !== "execute"),
+          tools: request.tools.filter((tool) => tool.name !== "execute" && tool.name !== "describe"),
         }
         requests.push(transformed)
         return transformed
@@ -3067,12 +3067,12 @@ describe("SessionRunnerLLM", () => {
       request ? systemTexts(request).filter((text) => text.startsWith("Code Mode catalog updated")) : []
     yield* register("alpha", 12)
     yield* s.runPrompt("First")
-    expect(catalogOf(s.requests.at(-1))).toContain("\n- alpha\n")
+    expect(catalogOf(s.requests.at(-1))).toContain("\n- alpha.alpha_0\n")
 
     const beta = yield* register("beta", 1)
     yield* s.runPrompt("Second")
     expect(updates(s.requests.at(-1))).toEqual([
-      "Code Mode catalog updated.\n\nAdded or updated namespaces (replaces any earlier entry):\n- beta",
+      "Code Mode catalog updated.\n\nNew tools are available:\n- beta.beta_0",
     ])
     // The next step rebuilds the same catalog and has nothing to say.
     yield* s.runPrompt("Again")
@@ -3081,20 +3081,20 @@ describe("SessionRunnerLLM", () => {
     yield* Scope.close(beta, Exit.void)
     yield* s.runPrompt("Third")
     expect(updates(s.requests.at(-1)).at(-1)).toBe(
-      "Code Mode catalog updated.\n\nNamespaces no longer available (do not call): `beta`.",
+      "Code Mode catalog updated.\n\nThe following tools are no longer available and must not be called: tools.beta.beta_0.",
     )
 
-    // A tool the catalog doesn't list changes nothing the model sees.
+    // Fork: the catalog lists every tool by name, so each new one is announced.
     yield* register("alpha", 1, 12)
     yield* s.runPrompt("Fourth")
-    expect(updates(s.requests.at(-1))).toHaveLength(2)
+    expect(updates(s.requests.at(-1))).toHaveLength(3)
 
     // Compaction restates the current catalog as the new baseline and has no update to send.
     yield* s.llm.push(TestLLM.text("## Objective\n- summary", "catalog-summary"))
     yield* s.session.compact({ sessionID })
     yield* s.resume
     const latest = yield* s.runPrompt("Fifth")
-    expect(catalogOf(s.requests.at(-1))).toContain("\n- alpha\n")
+    expect(catalogOf(s.requests.at(-1))).toContain("\n- alpha.alpha_0\n")
     expect(catalogOf(s.requests.at(-1))).not.toContain("- beta")
     expect(updates(s.requests.at(-1))).toEqual([])
 
@@ -3102,7 +3102,7 @@ describe("SessionRunnerLLM", () => {
     const forked = yield* s.session.fork({ sessionID, before: latest.id })
     yield* s.session.prompt({ sessionID: forked.id, text: "Forked", resume: false })
     yield* s.session.resume(forked.id)
-    expect(catalogOf(s.requests.at(-1))).toContain("\n- alpha\n")
+    expect(catalogOf(s.requests.at(-1))).toContain("\n- alpha.alpha_0\n")
     expect(updates(s.requests.at(-1))).toEqual([])
   })
 
