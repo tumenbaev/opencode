@@ -467,6 +467,11 @@ test("Code Mode input errors name the expected input", async () => {
   expect((await failure(true)).message).toContain("\n\nExpected input: { command: string; workdir?: string }\n\n")
   // A direct call's tool definition already shows the model the schema.
   expect((await failure(false)).message).not.toContain("Expected input:")
+  const positional: Info = { ...tool, options: { codemode: { primary: "command" } } }
+  const message = (await Effect.runPromise(Effect.flip(decode(positional, { workdir: 1 }, true)))).message
+  expect(message).toContain("- command: Missing key")
+  expect(message).toContain("- workdir: Expected string")
+  expect(message).not.toContain("Expected input:")
   // Unknown keys are still ignored, as in plain JavaScript.
   expect(await Effect.runPromise(decode(tool, { command: "ls", timeout: 5 }, true))).toEqual({ command: "ls" })
 })

@@ -296,7 +296,7 @@ describe("shell commands across a graceful restart", () => {
           if (!holdStarted) {
             holdStarted = true
             return TestLLM.toolCall("call-holding-shell", "execute", {
-              code: "return await tools.shell(" + JSON.stringify({ command: idleCommand }) + ")",
+              code: "return await tools.shell(" + JSON.stringify(idleCommand) + ")",
             })
           }
           return TestLLM.text("Done", "done")
@@ -305,10 +305,7 @@ describe("shell commands across a graceful restart", () => {
           if (!persistentStarted) {
             persistentStarted = true
             return TestLLM.toolCall("call-persistent-codemode", "execute", {
-              code:
-                "return await tools.shell(" +
-                JSON.stringify({ command: persistentCommand, persistent: true }) +
-                ")",
+              code: "return await tools.shell(" + JSON.stringify(persistentCommand) + ", { persistent: true })",
             })
           }
           firstFinished = true

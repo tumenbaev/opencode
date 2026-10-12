@@ -116,6 +116,7 @@ export type Tool<R = never> = {
   readonly description: string
   readonly input: SchemaType
   readonly freeform?: boolean
+  readonly primary?: string
   readonly output: SchemaType | undefined
   readonly execute: ExecuteFn<unknown, unknown, R> | Idempotent<unknown, unknown, R> | Durable<unknown, unknown, R>
 }
@@ -133,6 +134,8 @@ export type Options<I extends SchemaType, O extends SchemaType | undefined, R = 
    * The object form still works, and the executor receives the object either way.
    */
   readonly freeform?: boolean
+  /** Name of the required string field passed positionally, followed by an options object for the other fields. */
+  readonly primary?: string
   readonly output?: O
   readonly execute:
     | ExecuteFn<InputType<I>, ResultType<O>, R>
@@ -187,6 +190,7 @@ export const make = <I extends SchemaType, const O extends SchemaType | undefine
   description: options.description,
   input: options.input,
   ...(options.freeform && { freeform: true }),
+  ...(options.primary !== undefined && { primary: options.primary }),
   output: options.output,
   execute: options.execute as Tool<R>["execute"],
 })

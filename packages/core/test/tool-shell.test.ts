@@ -363,6 +363,20 @@ const withSession = <A, E, R>(directory: string, body: (registry: Interface) => 
   })
 
 // Runs a full Code Mode script as a job, as a session drain does, so the script's own timeout and background apply.
+const shellContract = (registry: Interface) =>
+  Effect.gen(function* () {
+    const snapshot = yield* registry.snapshot()
+    const pinned = CodeModeCatalog.build(snapshot.codeModeCatalog!).blocks.filter((block) => block._tag === "tool")
+    expect(pinned.map(CodeModeCatalog.key)).toEqual(["tool:shell"])
+    expect(pinned[0]!.text).toBe("- shell")
+    const described = yield* snapshot.execute({
+      sessionID,
+      ...toolIdentity,
+      call: { type: "tool-call", id: "describe-shell", name: "describe", input: { name: "shell" } },
+    })
+    return `${described.output.description}\n${described.output.signature}`
+  })
+
 const runScript = (registry: Interface, id: string, input: { code: string; timeout?: number; background?: boolean }) =>
   Effect.gen(function* () {
     const sessions = yield* Session.Service
@@ -1108,7 +1122,7 @@ describe("ShellTool", () => {
         return yield* withSession(tmp.path, (registry) =>
           Effect.gen(function* () {
             const shortOk = yield* runScript(registry, "call-cm-short-ok", {
-              code: `return await tools.shell(${JSON.stringify({ command: helloCommand })})`,
+              code: `return await tools.shell(${JSON.stringify(helloCommand)})`,
             })
             expect(shortOk.status).toBe("completed")
             expect(JSON.parse(shortOk.output.output)).toEqual({
@@ -1119,7 +1133,7 @@ describe("ShellTool", () => {
             })
 
             const shortFail = yield* runScript(registry, "call-cm-short-fail", {
-              code: `return await tools.shell(${JSON.stringify({ command: bodyExitCommand })})`,
+              code: `return await tools.shell(${JSON.stringify(bodyExitCommand)})`,
             })
             expect(shortFail.status).toBe("completed")
             expect(JSON.parse(shortFail.output.output)).toEqual({
@@ -1130,7 +1144,7 @@ describe("ShellTool", () => {
             })
 
             const cut = yield* runScript(registry, "call-cm-truncated", {
-              code: `return await tools.shell(${JSON.stringify({ command: lineOverflowCommand })})`,
+              code: `return await tools.shell(${JSON.stringify(lineOverflowCommand)})`,
             })
             expect(cut.status).toBe("completed")
             const parsed = JSON.parse(cut.output.output)
@@ -1154,28 +1168,22 @@ describe("ShellTool", () => {
       reset()
       return withSession(tmp.path, (registry) =>
         Effect.gen(function* () {
-          const snapshot = yield* registry.snapshot()
-          // Pinned: listed even when the catalog has no room for other tools, with the result contract in the field
-          // annotations.
-          const pinned = CodeModeCatalog.build(snapshot.codeModeCatalog!).blocks.filter(
-            (block) => block._tag === "tool",
-          )
-          expect(pinned.map(CodeModeCatalog.key)).toEqual(["tool:shell"])
-          expect(pinned[0]!.text).toContain("Execute a shell command and return its output.")
-          expect(pinned[0]!.text).toContain("A command still running after its timeout is stopped and the call throws.")
-          expect(pinned[0]!.text).toContain("timeout?:")
-          expect(pinned[0]!.text).toContain(
+          const contract = yield* shellContract(registry)
+          expect(contract).toContain("Execute a shell command and return its output.")
+          expect(contract).toContain("A command still running after its timeout is stopped and the call throws.")
+          expect(contract).toContain("timeout?:")
+          expect(contract).toContain(
             "Stops the command and throws after this many milliseconds (default 600000, max 7200000).",
           )
-          expect(pinned[0]!.text).not.toContain("background?:")
-          expect(pinned[0]!.text).not.toContain("after their timeout move to the background")
-          expect(pinned[0]!.text).not.toContain("Background commands return immediately")
-          expect(pinned[0]!.text).toContain("truncated: boolean")
-          expect(pinned[0]!.text).not.toContain("shellID")
-          expect(pinned[0]!.text).toContain("there are no separate stdout or stderr fields")
-          expect(pinned[0]!.text).not.toContain("persistent?:")
-          expect(pinned[0]!.text).not.toContain(ShellPersistent.wording.marker)
-          expect(pinned[0]!.text).not.toContain(ShellPersistent.wording.cleanup)
+          expect(contract).not.toContain("background?:")
+          expect(contract).not.toContain("after their timeout move to the background")
+          expect(contract).not.toContain("Background commands return immediately")
+          expect(contract).toContain("truncated: boolean")
+          expect(contract).not.toContain("shellID")
+          expect(contract).toContain("there are no separate stdout or stderr fields")
+          expect(contract).not.toContain("persistent?:")
+          expect(contract).not.toContain(ShellPersistent.wording.marker)
+          expect(contract).not.toContain(ShellPersistent.wording.cleanup)
         }),
       )
     }),
@@ -1190,7 +1198,7 @@ describe("ShellTool", () => {
             ? "[Console]::Out.Write('partial'); Start-Sleep -Seconds 60"
             : "echo $$ > pid; printf partial; sleep 60"
           const result = yield* runScript(registry, "call-shell-timeout", {
-            code: `return await tools.shell({ command: ${JSON.stringify(command)}, timeout: 200 })`,
+            code: `return await tools.shell(${JSON.stringify(command)}, { timeout: 200 })`,
           })
           expect(result.output).toMatchObject({ error: true })
           expect(result.output.output).toContain(
@@ -1212,7 +1220,7 @@ describe("ShellTool", () => {
       return withSession(tmp.path, (registry) =>
         Effect.gen(function* () {
           const result = yield* runScript(registry, "call-dropped-timeout", {
-            code: `return await tools.shell({ command: ${JSON.stringify(helloCommand)}, timeout: 5000 })`,
+            code: `return await tools.shell(${JSON.stringify(helloCommand)}, { timeout: 5000 })`,
           })
           expect(result.status).toBe("completed")
           expect(JSON.parse(result.output.output)).toMatchObject({ exitCode: 0, output: "hello" })
@@ -1240,7 +1248,7 @@ describe("ShellTool", () => {
             }),
           )
           const result = yield* runScript(registry, "call-durable-hooks", {
-            code: `return await tools.shell(${JSON.stringify({ command: helloCommand })})`,
+            code: `return await tools.shell(${JSON.stringify(helloCommand)})`,
           })
           expect(result.status).toBe("completed")
           expect(JSON.parse(result.output.output)).toMatchObject({ exitCode: 0, output: "hello" })
@@ -1270,7 +1278,7 @@ describe("ShellTool", () => {
             }),
           )
           const result = yield* runScript(registry, "call-durable-start-failure", {
-            code: `try { return await tools.shell(${JSON.stringify({ command: helloCommand, workdir })}) } catch (error) { return error.message }`,
+            code: `try { return await tools.shell(${JSON.stringify(helloCommand)}, ${JSON.stringify({ workdir })}) } catch (error) { return error.message }`,
           })
           // The program sees the same unwrapped failure a direct call gives the model.
           expect(result.status).toBe("completed")
@@ -1306,7 +1314,7 @@ describe("ShellTool", () => {
             }),
           )
           const result = yield* runScript(registry, "call-durable-bigint", {
-            code: `return await tools.shell(${JSON.stringify({ command: helloCommand })})`,
+            code: `return await tools.shell(${JSON.stringify(helloCommand)})`,
           })
           // The BigInt cannot be saved, so the decoded input stands in rather than failing after the spawn.
           expect(result.status).toBe("completed")
@@ -1338,7 +1346,7 @@ describe("ShellTool", () => {
             }),
           )
           const result = yield* runScript(registry, "call-durable-spans", {
-            code: `return await tools.shell(${JSON.stringify({ command: helloCommand })})`,
+            code: `return await tools.shell(${JSON.stringify(helloCommand)})`,
           })
           expect(result.status).toBe("completed")
           const id = callID!
@@ -1662,8 +1670,8 @@ describe("ShellTool", () => {
             Effect.forkScoped({ startImmediately: true }),
           )
           // 0 means the default, and a timeout above the maximum is capped.
-          const quick = JSON.stringify({ command: bodyExitCommand, timeout: 0 })
-          const long = JSON.stringify({ command: progressOverflowCommand(6, "release"), timeout: 9_000_000 })
+          const quick = `${JSON.stringify(bodyExitCommand)}, { timeout: 0 }`
+          const long = `${JSON.stringify(progressOverflowCommand(6, "release"))}, { timeout: 9_000_000 }`
           const result = yield* runScript(registry, "call-parallel-shells", {
             code: `return await Promise.all([tools.shell(${quick}), tools.shell(${long})])`,
             timeout: 300,
@@ -1703,7 +1711,7 @@ describe("ShellTool", () => {
           )
           const command = progressOverflowCommand(6, "release")
           const script = yield* runScript(registry, "call-user-background", {
-            code: `return await tools.shell(${JSON.stringify({ command })})`,
+            code: `return await tools.shell(${JSON.stringify(command)})`,
             timeout: 60_000,
           }).pipe(Effect.forkScoped({ startImmediately: true }))
           yield* runningShell(command)
@@ -1740,7 +1748,7 @@ describe("ShellTool", () => {
             "// @input: cmd <<'END'",
             ...command,
             "END",
-            "return (await tools.shell({ command: inputs.cmd })).output",
+            "return (await tools.shell(inputs.cmd)).output",
           ].join("\n")
           // Input blocks are a full Code Mode feature, which needs the session's services.
           const services = yield* CodeModeTool.services
@@ -4031,19 +4039,15 @@ describe("ShellTool persistent shells", () => {
         reset()
         return withSession(tmp.path, (registry) =>
           Effect.gen(function* () {
-            const snapshot = yield* registry.snapshot()
-            const pinned = CodeModeCatalog.build(snapshot.codeModeCatalog!).blocks.filter(
-              (block) => block._tag === "tool",
-            )
-            expect(pinned.map(CodeModeCatalog.key)).toEqual(["tool:shell"])
-            expect(pinned[0]!.text).toContain("persistent?:")
-            expect(pinned[0]!.text).not.toContain("background?:")
-            expect(pinned[0]!.text).toContain("shellID")
-            expect(pinned[0]!.text).toContain(ShellPersistent.wording.marker)
-            expect(pinned[0]!.text).toContain(ShellPersistent.wording.cleanup)
+            const contract = yield* shellContract(registry)
+            expect(contract).toContain("persistent?:")
+            expect(contract).not.toContain("background?:")
+            expect(contract).toContain("shellID")
+            expect(contract).toContain(ShellPersistent.wording.marker)
+            expect(contract).toContain(ShellPersistent.wording.cleanup)
 
             const result = yield* runScript(registry, "call-persistent-codemode", {
-              code: `return await tools.shell(${JSON.stringify({ command: idleCommand, timeout: 50, persistent: true })})`,
+              code: `return await tools.shell(${JSON.stringify(idleCommand)}, { timeout: 50, persistent: true })`,
             })
             expect(result.status).toBe("completed")
             const parsed = JSON.parse(result.output.output)
@@ -4149,17 +4153,13 @@ describe("ShellTool persistent shells", () => {
         reset()
         return withSession(tmp.path, (registry) =>
           Effect.gen(function* () {
-            const snapshot = yield* registry.snapshot()
-            const pinned = CodeModeCatalog.build(snapshot.codeModeCatalog!).blocks.filter(
-              (block) => block._tag === "tool",
-            )
-            expect(pinned.map(CodeModeCatalog.key)).toEqual(["tool:shell"])
-            expect(pinned[0]!.text).toContain("persistent?:")
-            expect(pinned[0]!.text).not.toContain("timeout?:")
-            expect(pinned[0]!.text).not.toContain("background?:")
+            const contract = yield* shellContract(registry)
+            expect(contract).toContain("persistent?:")
+            expect(contract).not.toContain("timeout?:")
+            expect(contract).not.toContain("background?:")
 
             const persistent = yield* runScript(registry, "call-join-no-timeout-persistent", {
-              code: `return await tools.shell(${JSON.stringify({ command: idleCommand, persistent: true })})`,
+              code: `return await tools.shell(${JSON.stringify(idleCommand)}, { persistent: true })`,
             })
             expect(persistent.status).toBe("completed")
             const parsed = JSON.parse(persistent.output.output)
@@ -4172,12 +4172,12 @@ describe("ShellTool persistent shells", () => {
             yield* jobs.cancel(shellID, { quiet: true })
             yield* shell.stop(ID.make(shellID), "killed").pipe(Effect.ignore)
 
-            for (const [id, input] of [
-              ["call-join-no-timeout-plain", { command: helloCommand }],
-              ["call-join-no-timeout-false", { command: helloCommand, persistent: false }],
+            for (const [id, options] of [
+              ["call-join-no-timeout-plain", ""],
+              ["call-join-no-timeout-false", ", { persistent: false }"],
             ] as const) {
               const result = yield* runScript(registry, id, {
-                code: `return await tools.shell(${JSON.stringify(input)})`,
+                code: `return await tools.shell(${JSON.stringify(helloCommand)}${options})`,
               })
               expect(result.status).toBe("completed")
               const output = JSON.parse(result.output.output)
@@ -4198,12 +4198,12 @@ describe("ShellTool persistent shells", () => {
         reset()
         return withSession(tmp.path, (registry) =>
           Effect.gen(function* () {
-            for (const [id, input] of [
-              ["call-join-plain", { command: helloCommand }],
-              ["call-join-false", { command: helloCommand, persistent: false }],
+            for (const [id, options] of [
+              ["call-join-plain", ""],
+              ["call-join-false", ", { persistent: false }"],
             ] as const) {
               const result = yield* runScript(registry, id, {
-                code: `return await tools.shell(${JSON.stringify(input)})`,
+                code: `return await tools.shell(${JSON.stringify(helloCommand)}${options})`,
               })
               expect(result.status).toBe("completed")
               const output = JSON.parse(result.output.output)
@@ -4212,7 +4212,7 @@ describe("ShellTool persistent shells", () => {
               expect(output).not.toHaveProperty("pid")
             }
             const timed = yield* runScript(registry, "call-join-timeout", {
-              code: `return await tools.shell({ command: ${JSON.stringify(idleCommand)}, timeout: 200 })`,
+              code: `return await tools.shell(${JSON.stringify(idleCommand)}, { timeout: 200 })`,
             })
             expect(timed.output).toMatchObject({ error: true })
             expect(timed.output.output).toContain("was stopped at its 0.2-second timeout")

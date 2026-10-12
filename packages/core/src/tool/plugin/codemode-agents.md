@@ -37,7 +37,7 @@ Use `agent.start()` when one worker should keep its conversation history across 
 const worker = await agent.start({ agent: "general", label: "fix auth" })
 try {
   await worker.ask("Implement the fix in src/auth.ts")
-  const check = await tools.shell({ command: "bun test test/auth.test.ts" })
+  const check = await tools.shell("bun test test/auth.test.ts")
   if (check.exitCode !== 0) {
     const verdict = await worker.ask(`Tests failed:\n${check.output}\nFix them.`, {
       schema: {

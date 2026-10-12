@@ -121,6 +121,13 @@ test("execute rows cap long input strings, and cut them to a preview once a scri
   expect(result.metadata).toEqual({ toolCalls: result.output.toolCalls })
 })
 
+test("execute directs the model to native describe for exact callable signatures", () => {
+  const description = createCodeMode(new Map()).description
+  expect(description).toContain("call native `describe` for its exact path and signature")
+  expect(description).toContain("No direct filesystem access")
+  expect(description).not.toContain("`search`")
+})
+
 test("with full_codemode, raw-text models set execute's timeout and background on a first line", async () => {
   const base = openai({ apiKey: "test" }).model("gpt-5.4")
   const model = languageModel({
@@ -159,9 +166,7 @@ test("with full_codemode, raw-text models set execute's timeout and background o
 
 test("with full_codemode, execute names Bun's file APIs instead of ruling out filesystem access", () => {
   const description = createCodeMode(new Map(), allowAll, codeModeServices(process.cwd())).description
-  expect(description).toContain(
-    "`fetch` does HTTP; `Bun.file`, `Bun.write` and `Bun.Glob` replace Node's `fs`. No imports or timers (no `setTimeout` or sleep). All other external access is via `tools`.",
-  )
+  expect(description).toContain("`fetch` does HTTP; `Bun.file`, `Bun.write` and `Bun.Glob` replace Node's `fs`.")
   expect(description).not.toContain("direct filesystem access")
   expect(description.split("\n")[0]).toBe(
     "Run JavaScript in a confined Code Mode runtime to work with files and data, script tool calls and HTTP requests, and compose results.",

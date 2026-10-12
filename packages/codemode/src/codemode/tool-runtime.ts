@@ -584,7 +584,7 @@ const missError = <R>(root: ToolNode<R>, segments: ReadonlyArray<string>, prepar
       suggestion !== undefined
         ? `Unknown tool '${attempted}'. Did you mean ${suggestion}?`
         : `Unknown tool '${name}'.`,
-      ["Use search to find available tools."],
+      ["Use an exact name from the available tool list."],
     )
   } else {
     const name = segments.join(".")
@@ -601,8 +601,8 @@ const missError = <R>(root: ToolNode<R>, segments: ReadonlyArray<string>, prepar
         : `Tool '${name}' is not callable, it is a namespace. Did you mean ${new Intl.ListFormat("en", { type: "disjunction" }).format(shown)}?`,
       [
         more > 0
-          ? `${more} more under '${name}'. Use search({ namespace: ${JSON.stringify(name)} }) to list them.`
-          : "Use search to find available tools.",
+          ? `${more} more under '${name}'. Use Object.keys(${toolExpression(name)}) to list their names.`
+          : "Use an exact name from the available tool list.",
       ],
     )
   }
@@ -793,12 +793,20 @@ export const globals = <R>(
   // A call's arguments as the tool's decoded input; throws the failure the call fails with.
   const decode = (name: string, tool: Tool<R>, args: ReadonlyArray<unknown>): unknown => {
     const json = args.map(toJson)
-    const normalized = json.length === 0 ? [{}] : json
-    if (normalized.length !== 1)
+    if (tool.primary === undefined && json.length > 1)
       throw toolRuntimeError("InvalidToolInput", `Tool '${name}' expects at most one input object.`)
-    const input = normalized[0]
-    const field = typeof input === "string" ? stringParameter(tool)?.name : undefined
+    const input = json.length === 0 ? {} : json[0]
     try {
+      if (tool.primary !== undefined) {
+        if (typeof input !== "string" || json.length > 2)
+          throw new Error(`Pass '${tool.primary}' as a string, then an options object if needed.`)
+        const options = json[1] === undefined ? {} : json[1]
+        if (options === null || typeof options !== "object" || Array.isArray(options))
+          throw new Error("Expected an options object.")
+        if (Object.hasOwn(options, tool.primary)) throw new Error(`Pass '${tool.primary}' only as the first argument.`)
+        return decodeToolInput(tool, { ...options, [tool.primary]: input })
+      }
+      const field = typeof input === "string" ? stringParameter(tool)?.name : undefined
       return decodeToolInput(tool, field === undefined ? input : { [field]: input })
     } catch (cause) {
       throw toolRuntimeError(
@@ -806,7 +814,7 @@ export const globals = <R>(
         `Invalid input for tool '${name}': ${String(cause)}`,
         name === "search"
           ? ['Pass search a query string or an object, such as search("issues") or search({ namespace: "github" }).']
-          : ["The signature may have changed. Use search to get the current signature."],
+          : ["Check the tool’s callable signature before retrying."],
       )
     }
   }

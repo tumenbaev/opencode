@@ -59,10 +59,12 @@ export const Plugin = define({
           if (!target || !isRecord(event.input)) return
           const input = { ...event.input }
           event.input = input
+          const mode = target.options?.codemode
+          const args = typeof mode === "object" && mode.primary ? `${mode.primary}, options` : "input"
           notes.set(input, {
             called,
             tool: target.id,
-            expression: toolExpression(CodeModeTool.qualifiedName(target)),
+            expression: `${toolExpression(CodeModeTool.qualifiedName(target))}(${args})`,
             aliased: aliased !== undefined,
           })
         }),
@@ -77,8 +79,8 @@ export const Plugin = define({
             !inProgram
               ? `There is no "${call.called}" tool, so this ran as "${call.tool}". Call "${call.tool}" next time.`
               : call.aliased
-                ? `There is no "${call.called}" tool, so this ran inside execute as ${call.expression}(input). Call it there next time.`
-                : `${call.called} is a Code Mode tool, so this ran inside execute as ${call.expression}(input). Call it there next time.`
+                ? `There is no "${call.called}" tool, so this ran inside execute as ${call.expression}. Call it there next time.`
+                : `${call.called} is a Code Mode tool, so this ran inside execute as ${call.expression}. Call it there next time.`
           }\n</tool-repair>`
           // First, so it survives when a long result is cut at the tool output limit.
           if (event.status === "error") {

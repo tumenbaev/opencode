@@ -270,18 +270,29 @@ export const inputProperties = <R>(tool: Tool<R>): Array<InputProperty> => {
   }
 }
 
-/** A freeform tool whose input is one required string field takes that string directly: `tools.patch(patchText: string)`. */
+/** A positional string comes from an explicit primary field or a single-field freeform tool. */
 export const stringParameter = <R>(tool: Tool<R>) => {
-  if (!tool.freeform) return undefined
+  if (!tool.freeform && tool.primary === undefined) return undefined
   try {
     const document = inputDocument(tool)
-    const fields = Object.entries(document?.schema.properties ?? {})
-    if (document === undefined || fields.length !== 1) return undefined
-    const [name, field] = fields[0]!
-    if (field.type !== "string" || !document.schema.required?.includes(name)) return undefined
+    if (document === undefined) return undefined
+    const { properties = {}, required = [] } = document.schema
+    const names = Object.keys(properties)
+    const name = tool.primary ?? (names.length === 1 ? names[0] : undefined)
+    if (name === undefined) return undefined
+    const { [name]: field, ...rest } = properties
+    if (field?.type !== "string" || !required.includes(name)) return undefined
     const label = identifierSegment.test(name) ? name : "input"
     const type = renderSchema(field, { definitions: document.definitions, pretty: false })
-    return { name, signature: `(${jsdoc(field, "").replace(/\n$/, " ")}${label}: ${type})` }
+    const restRequired = required.filter((key) => key !== name)
+    const options =
+      names.length > 1
+        ? `, options${restRequired.length ? "" : "?"}: ${renderSchema(
+            { type: "object", properties: rest, required: restRequired },
+            { definitions: document.definitions, pretty: true },
+          )}`
+        : ""
+    return { name, signature: `(${jsdoc(field, "").replace(/\n$/, " ")}${label}: ${type}${options})` }
   } catch {
     return undefined
   }

@@ -81,6 +81,8 @@ export interface Options<
     | boolean
     | {
         readonly pinned?: boolean
+        /** Required string argument passed before the other fields as an options object. */
+        readonly primary?: string
         readonly description?: string
         readonly input?: CMInput
         readonly output?: CMOutput

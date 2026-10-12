@@ -918,6 +918,7 @@ export const Plugin = {
             ? {
                 codemode: {
                   pinned: true,
+                  primary: "command",
                   description: description(shellName, true, codeModeTimeout, join),
                   input: join
                     ? codeModeTimeout

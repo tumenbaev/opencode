@@ -106,7 +106,7 @@ describe("callable namespaces", () => {
     const diagnostic = await failure(runtime, `return await tools.issues.missing({})`)
     expect(diagnostic.kind).toBe("UnknownTool")
     expect(diagnostic.message).toContain("Unknown tool 'issues.missing'")
-    expect(diagnostic.suggestions).toEqual(["Use search to find available tools."])
+    expect(diagnostic.suggestions).toEqual(["Use an exact name from the available tool list."])
   })
 
   test("an unknown tool names the closest match", async () => {
@@ -123,7 +123,7 @@ describe("callable namespaces", () => {
     expect(diagnostic.message).toBe(
       "Error: Tool 'issues' is not callable, it is a namespace. Did you mean tools.issues.list?\n    at <program>:1:14",
     )
-    expect(diagnostic.suggestions).toEqual(["Use search to find available tools."])
+    expect(diagnostic.suggestions).toEqual(["Use an exact name from the available tool list."])
   })
 
   test("calling a namespace names a few of its tools and counts the rest", async () => {
@@ -136,7 +136,9 @@ describe("callable namespaces", () => {
     expect(diagnostic.message).toBe(
       "Error: Tool 'issues' is not callable, it is a namespace. Did you mean tools.issues.issues, tools.issues.archive, or tools.issues.create?\n    at <program>:1:14",
     )
-    expect(diagnostic.suggestions).toEqual([`2 more under 'issues'. Use search({ namespace: "issues" }) to list them.`])
+    expect(diagnostic.suggestions).toEqual([
+      "2 more under 'issues'. Use Object.keys(tools.issues) to list their names.",
+    ])
   })
 })
 
@@ -152,10 +154,10 @@ describe("tool input diagnostics", () => {
     },
   })
 
-  test("a schema mismatch suggests searching for the current signature", async () => {
+  test("a schema mismatch suggests checking the callable signature", async () => {
     const diagnostic = await failure(runtime, `return await tools.notes.echo({ message: "hello" })`)
     expect(diagnostic.kind).toBe("InvalidToolInput")
-    expect(diagnostic.suggestions).toEqual(["The signature may have changed. Use search to get the current signature."])
+    expect(diagnostic.suggestions).toEqual(["Check the tool’s callable signature before retrying."])
   })
 
   test("a wrong argument count keeps the existing error without a stale-signature hint", async () => {
@@ -490,9 +492,9 @@ describe("unknown tool calls reject their promise", () => {
   const runtime = CodeMode.make({ tools: { shop: { show: echo("Show", "shown"), list: echo("List", "listed") } } })
 
   test("try/await catches the rejection", async () => {
-    expect(
-      await value(runtime, `try { await tools.shop.nope({}) } catch (error) { return error.message }`),
-    ).toBe("Unknown tool 'shop.nope'.")
+    expect(await value(runtime, `try { await tools.shop.nope({}) } catch (error) { return error.message }`)).toBe(
+      "Unknown tool 'shop.nope'.",
+    )
   })
 
   test(".catch on the call sees the rejection", async () => {
@@ -521,7 +523,7 @@ describe("unknown tool calls reject their promise", () => {
     const unknown = await failure(runtime, `return await tools.shop.shows({})`)
     expect(unknown.kind).toBe("UnknownTool")
     expect(unknown.message).toBe("Error: Unknown tool 'shop.shows'. Did you mean tools.shop.show?\n    at <program>:1:14")
-    expect(unknown.suggestions).toEqual(["Use search to find available tools."])
+    expect(unknown.suggestions).toEqual(["Use an exact name from the available tool list."])
   })
 
   test("a display-prefixed walk points to the extra tools segment", async () => {
@@ -535,7 +537,7 @@ describe("unknown tool calls reject their promise", () => {
     expect(diagnostic.message).toStartWith(
       "Error: Unknown tool 'tools.tools.shop.show'. Did you mean tools.shop.show?\n",
     )
-    expect(diagnostic.suggestions).toEqual(["Use search to find available tools."])
+    expect(diagnostic.suggestions).toEqual(["Use an exact name from the available tool list."])
   })
 
   test("reading an unknown path is unchanged", async () => {

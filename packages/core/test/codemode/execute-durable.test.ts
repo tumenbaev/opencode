@@ -195,7 +195,7 @@ describe("execute as a durable tool", () => {
     const saved = await run(store.read(data.runID), store)
     expect(Option.isSome(saved)).toBe(true)
     expect(Option.getOrThrow(saved).header).toMatchObject({
-      fingerprint: "run-state/1",
+      fingerprint: "run-state/1-primary",
       runID: data.runID,
       sessionID: context.sessionID,
       state: { toolCalls: [{ tool: "slow", status: "running", input: { value: 1 } }] },
@@ -393,7 +393,7 @@ describe("execute as a durable tool", () => {
     expect(Option.isNone(await run(store.read(data.runID), store))).toBe(true)
   })
 
-  test("a snapshot in another run state format is lost, discarded, and cancels the work its calls started", async () => {
+  test.each(["1.0.0", "run-state/1"])("snapshot format %s is lost, discarded, and cancels its work", async (format) => {
     const store = CodeModeSnapshots.memory()
     const shell = shellWork()
     const tool = registration("sh", durableTool)
@@ -404,11 +404,11 @@ describe("execute as a durable tool", () => {
     const data = startData(await run(phases.start({ code: "return await tools.sh({ value: 12 })" }, context), store))
     await shell.waited()
     await run(CodeModeTool.suspend(data.runID), store)
-    // Builds before the run state format saved their OpenCode version in its place.
     const saved = Option.getOrThrow(await run(store.read(data.runID), store))
-    await run(store.write(data.runID, { ...saved.header, fingerprint: "1.0.0" }, saved.bytes), store)
+    await run(store.write(data.runID, { ...saved.header, fingerprint: format }, saved.bytes), store)
     const exit = await runExit(executeTool(tool, { durable: shell.durable }).phases.wait(data, context), store)
     expect(Exit.isFailure(exit) && Option.getOrUndefined(Exit.findErrorOption(exit))?.message).toContain("was lost")
+    expect(shell.waits).toEqual([12])
     expect(shell.cancelled).toEqual([{ id: 12 }])
     expect(Option.isNone(await run(store.read(data.runID), store))).toBe(true)
   })

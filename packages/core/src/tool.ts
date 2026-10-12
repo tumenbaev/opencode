@@ -545,6 +545,7 @@ const layer = Layer.effect(
       readonly inventory: CodeModeTool.Inventory
       readonly value: CodeModeCatalog.Inventory
       readonly definition: ToolDefinition
+      readonly describe: { readonly tool: Tool.Info; readonly definition: ToolDefinition }
     }
     let catalogData: Data | undefined
     const catalogs = new Map<string, CachedCatalog>()
@@ -646,9 +647,8 @@ const layer = Layer.effect(
             ? undefined
             : (() => {
                 const key = `${mode.full ? "1" : "0"}${mode.repl ? "1" : "0"}\0${codemodeEntries.map(([name]) => name).join("\0")}`
-                // Discovery is immutable for a registry revision and visible tool set. Keep executors
-                // fresh, but share the inventory, whose prepared runtime and much larger rendered catalog
-                // are cached by identity, and the execute tool's definition across steps.
+                // Discovery is immutable for a registry revision and visible tool set. Keep executors fresh,
+                // but share the prepared inventory, catalog and native Code Mode definitions across steps.
                 const cached = catalogs.get(key)
                 if (cached) {
                   catalogs.delete(key)
@@ -674,10 +674,12 @@ const layer = Layer.effect(
                   repl,
                   offers: (id) => direct.has(id),
                 })
+                const describe = cached?.describe.tool ?? CodeModeTool.describe(inventory)
                 const entry = cached ?? {
                   inventory,
                   value: CodeModeTool.catalog(inventory),
                   definition: definition(tool),
+                  describe: { tool: describe, definition: definition(describe) },
                 }
                 if (!cached) {
                   if (catalogs.size >= CATALOG_CACHE_LIMIT) {
@@ -686,7 +688,16 @@ const layer = Layer.effect(
                   }
                   catalogs.set(key, entry)
                 }
-                return { tool, inventory, catalog: entry.value, definition: entry.definition }
+                return {
+                  tool,
+                  inventory,
+                  catalog: entry.value,
+                  definition: entry.definition,
+                  describe:
+                    direct.has("describe") || PermissionPolicy.isActionDenied(policy, "describe")
+                      ? undefined
+                      : entry.describe,
+                }
               })()
           return {
             ...(codemode === undefined ? {} : { codeModeCatalog: codemode.catalog }),
@@ -695,6 +706,7 @@ const layer = Layer.effect(
                 .sort(([left], [right]) => (left < right ? -1 : left > right ? 1 : 0))
                 .map(([name]) => data.definitions.get(name)!),
               ...(codemode ? [codemode.definition] : []),
+              ...(codemode?.describe ? [codemode.describe.definition] : []),
             ],
             execute: Effect.fnUntraced(function* (input: Parameters<Snapshot["execute"]>[0]) {
               const call: Call = {
@@ -707,13 +719,17 @@ const layer = Layer.effect(
               }
               const context: Tool.Context = { ...call, tool: calls(reachable, call) }
               const initialName = input.definitions?.get(input.call.name)?.name ?? input.call.name
-              const initial = initialName === "execute" && codemode ? codemode.tool : direct.get(initialName)
+              const initial =
+                initialName === "execute"
+                  ? (codemode?.tool ?? direct.get(initialName))
+                  : initialName === "describe"
+                    ? (codemode?.describe?.tool ?? direct.get(initialName))
+                    : direct.get(initialName)
               let executeOffered: boolean | undefined
               const offersExecute = () =>
                 (executeOffered ??=
                   !input.definitions || Array.from(input.definitions.values()).some((item) => item.name === "execute"))
-              const initialCodemode =
-                codemode !== undefined && initialName !== "execute" && !direct.has(initialName) && offersExecute()
+              const initialCodemode = codemode !== undefined && initial === undefined && offersExecute()
               const event = yield* beforeExecute(
                 input.call.name,
                 initial,
@@ -722,9 +738,17 @@ const layer = Layer.effect(
               )
               const requested = input.definitions?.get(event.tool)
               // Preserve session context removal and alias resolution, now after the repair hook.
-              if (!requested && input.definitions && (direct.has(event.tool) || codemode?.tool.name === event.tool))
+              if (
+                !requested &&
+                input.definitions &&
+                (direct.has(event.tool) ||
+                  codemode?.tool.name === event.tool ||
+                  codemode?.describe?.tool.name === event.tool)
+              )
                 return yield* new Tool.Error({ message: `Tool is not available for this request: ${event.tool}` })
               const name = requested?.name ?? event.tool
+              if (name === "describe" && codemode?.describe)
+                return yield* executeTool(codemode.describe.tool, name, event.input, context, reachable)
               // A tool this request only offers inside Code Mode, called by the model at the top level or renamed there by
               // a plugin, runs as a Code Mode call when the request offered execute.
               const found =
@@ -945,8 +969,8 @@ function register(id: string, tool: Tool.Info): Result.Result<ToolDefinition, Re
   const name = normalizedName(tool)
   if (!/^[A-Za-z0-9_-]+$/.test(name))
     return Result.fail(new RegistrationError({ name, message: `Invalid tool name: ${name}` }))
-  if (!defaultCodeMode(tool) && id === "execute")
-    return Result.fail(new RegistrationError({ name: id, message: 'Tool name "execute" is reserved for CodeMode' }))
+  if (!defaultCodeMode(tool) && (id === "execute" || id === "describe"))
+    return Result.fail(new RegistrationError({ name: id, message: `Tool name "${id}" is reserved for CodeMode` }))
   // Standard Schema libraries such as ArkType make schemas that are functions.
   if (!isSchemaValue(tool.input))
     return Result.fail(

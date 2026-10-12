@@ -60,8 +60,10 @@ export const definition = (tool: Tool.Info<any, any>, codemode = false): ToolDef
 }
 
 /** The input a tool call receives, checked against its direct or Code Mode input schema. */
-export const decode = (tool: Tool.Info<any, any>, input: unknown, codemode = false) =>
-  decodeInput(tool, codemodeOverrides(tool, codemode)?.input ?? tool.input, input, codemode)
+export const decode = (tool: Tool.Info<any, any>, input: unknown, codemode = false) => {
+  const overrides = codemodeOverrides(tool, codemode)
+  return decodeInput(tool, overrides?.input ?? tool.input, input, codemode && overrides?.primary === undefined)
+}
 
 /** A tool's result checked against its direct or Code Mode output schema, with its content normalized. */
 export const settle = (tool: Tool.Info<any, any>, result: Tool.Result, codemode = false) =>
@@ -132,19 +134,19 @@ const decodeInput = (
   tool: Pick<Tool.Info, "name" | "options">,
   schema: Tool.ValueSchema<any>,
   value: unknown,
-  codemode: boolean,
+  showSchema: boolean,
 ) =>
   Effect.gen(function* () {
     const result = yield* validateInput(schema, value)
     if (!result.issues) return result.value
     return yield* new Tool.Error({
-      message: codemode
+      message: showSchema
         ? yield* formatCodeModeIssues(tool, schema, result.issues, value)
         : formatInputIssues(effectiveName(tool), result.issues, value),
     })
   })
 
-// A program sees only the error, so it also names the input the program should have sent.
+// A program sees only the error, so name the expected input unless its call is positional.
 const formatCodeModeIssues = (
   tool: Pick<Tool.Info, "name" | "options">,
   schema: Tool.ValueSchema<any>,

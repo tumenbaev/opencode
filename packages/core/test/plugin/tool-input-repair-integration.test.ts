@@ -99,6 +99,7 @@ it.effect("runs a call to another harness's tool name as the matching Code Mode 
             draft.add({
               name: "shell",
               description: "Shell",
+              options: { codemode: { primary: "command" } },
               input: Schema.Struct({ command: Schema.String, timeout: Schema.optionalKey(Schema.Int) }),
               execute: (input) => Effect.sync(() => executed.push(input)).pipe(Effect.as({ content: "done" })),
             }),
@@ -114,7 +115,7 @@ it.effect("runs a call to another harness's tool name as the matching Code Mode 
     expect(executed).toEqual([{ command: "ls", timeout: 5000 }])
     expect(result.content[0]).toEqual({
       type: "text",
-      text: '<tool-repair>\nThere is no "bash" tool, so this ran inside execute as tools.shell(input). Call it there next time.\n</tool-repair>',
+      text: '<tool-repair>\nThere is no "bash" tool, so this ran inside execute as tools.shell(command, options). Call it there next time.\n</tool-repair>',
     })
   }),
 )

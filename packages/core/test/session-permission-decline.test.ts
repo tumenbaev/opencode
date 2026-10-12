@@ -214,7 +214,10 @@ describe("location reload during a model request", () => {
             mode === "shell"
               ? TestLLM.toolCall("call-shell", "shell", { command: "echo hello" })
               : TestLLM.toolCall("call-shell", "execute", {
-                  code: 'return (await tools.shell({command:"echo hello"})).output.trim()',
+                  code:
+                    mode === "full_codemode"
+                      ? 'return (await tools.shell("echo hello")).output.trim()'
+                      : 'return (await tools.shell({command:"echo hello"})).output.trim()',
                 }),
             TestLLM.text("done", "answer"),
           )

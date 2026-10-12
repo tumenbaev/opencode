@@ -104,6 +104,22 @@ const run = (directory: string, code: string) =>
   )
 
 describe("a script's changes from the real file tools", () => {
+  it.live("takes patch text followed by workdir options and reports session-relative paths", () =>
+    withTempDir((tmp) =>
+      Effect.gen(function* () {
+        yield* Effect.promise(() => fs.mkdir(path.join(tmp.path, "sub")))
+        const result = yield* run(
+          tmp.path,
+          `const repo = { workdir: "sub" }
+           await tools.patch("*** Begin Patch\\n*** Add File: file.txt\\n+hello\\n*** End Patch", repo)
+           return []`,
+        )
+        expect(result.metadata?.files).toMatchObject([{ file: "sub/file.txt", status: "added" }])
+        expect(yield* Effect.promise(() => fs.readFile(path.join(tmp.path, "sub/file.txt"), "utf8"))).toBe("hello\n")
+      }),
+    ),
+  )
+
   it.live("records each write, edit and patch from the tool's own result", () =>
     withTempDir((tmp) =>
       Effect.gen(function* () {
@@ -112,7 +128,7 @@ describe("a script's changes from the real file tools", () => {
           tmp.path,
           `await tools.write({ path: "a.txt", content: "one\\n" })
           await tools.edit({ path: "a.txt", oldString: "one", newString: "two" })
-          await tools.patch({ patchText: "*** Begin Patch\\n*** Add File: b.txt\\n+b\\n*** Delete File: old.txt\\n*** End Patch" })
+          await tools.patch("*** Begin Patch\\n*** Add File: b.txt\\n+b\\n*** Delete File: old.txt\\n*** End Patch")
           await tools.write({ path: "a.txt", content: "three\\n" })
           return []`,
         )

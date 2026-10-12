@@ -72,6 +72,10 @@ Set `freeform: true` on a tool whose input is one required string field to let p
 `{ patchText: string }`, the catalog shows `tools.patch(patchText: string)`, and `tools.patch("*** Begin Patch...")`
 delivers `{ patchText: "*** Begin Patch..." }` to validation, hooks and the executor. The object form still works.
 
+Set `primary: "command"` to require a positional string followed by the remaining input fields as options.
+For `{ command: string, workdir?: string }`, `tools.shell("pwd", { workdir: "/repo" })` delivers
+`{ command: "pwd", workdir: "/repo" }`. The options argument is optional if none of its fields are required.
+
 Nested records are the shorthand for ordinary namespaces. Use `Namespace.make` when a namespace needs a description:
 
 ```ts
