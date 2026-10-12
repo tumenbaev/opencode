@@ -363,6 +363,20 @@ const withSession = <A, E, R>(directory: string, body: (registry: Interface) => 
   })
 
 // Runs a full Code Mode script as a job, as a session drain does, so the script's own timeout and background apply.
+const shellContract = (registry: Interface) =>
+  Effect.gen(function* () {
+    const snapshot = yield* registry.snapshot()
+    const pinned = CodeModeCatalog.build(snapshot.codeModeCatalog!).blocks.filter((block) => block._tag === "tool")
+    expect(pinned.map(CodeModeCatalog.key)).toEqual(["tool:shell"])
+    expect(pinned[0]!.text).toBe("- shell")
+    const described = yield* snapshot.execute({
+      sessionID,
+      ...toolIdentity,
+      call: { type: "tool-call", id: "describe-shell", name: "describe", input: { name: "shell" } },
+    })
+    return `${described.output.description}\n${described.output.signature}`
+  })
+
 const runScript = (registry: Interface, id: string, input: { code: string; timeout?: number; background?: boolean }) =>
   Effect.gen(function* () {
     const sessions = yield* Session.Service
@@ -1154,28 +1168,22 @@ describe("ShellTool", () => {
       reset()
       return withSession(tmp.path, (registry) =>
         Effect.gen(function* () {
-          const snapshot = yield* registry.snapshot()
-          // Pinned: listed even when the catalog has no room for other tools, with the result contract in the field
-          // annotations.
-          const pinned = CodeModeCatalog.build(snapshot.codeModeCatalog!).blocks.filter(
-            (block) => block._tag === "tool",
-          )
-          expect(pinned.map(CodeModeCatalog.key)).toEqual(["tool:shell"])
-          expect(pinned[0]!.text).toContain("Execute a shell command and return its output.")
-          expect(pinned[0]!.text).toContain("A command still running after its timeout is stopped and the call throws.")
-          expect(pinned[0]!.text).toContain("timeout?:")
-          expect(pinned[0]!.text).toContain(
+          const contract = yield* shellContract(registry)
+          expect(contract).toContain("Execute a shell command and return its output.")
+          expect(contract).toContain("A command still running after its timeout is stopped and the call throws.")
+          expect(contract).toContain("timeout?:")
+          expect(contract).toContain(
             "Stops the command and throws after this many milliseconds (default 600000, max 7200000).",
           )
-          expect(pinned[0]!.text).not.toContain("background?:")
-          expect(pinned[0]!.text).not.toContain("after their timeout move to the background")
-          expect(pinned[0]!.text).not.toContain("Background commands return immediately")
-          expect(pinned[0]!.text).toContain("truncated: boolean")
-          expect(pinned[0]!.text).not.toContain("shellID")
-          expect(pinned[0]!.text).toContain("there are no separate stdout or stderr fields")
-          expect(pinned[0]!.text).not.toContain("persistent?:")
-          expect(pinned[0]!.text).not.toContain(ShellPersistent.wording.marker)
-          expect(pinned[0]!.text).not.toContain(ShellPersistent.wording.cleanup)
+          expect(contract).not.toContain("background?:")
+          expect(contract).not.toContain("after their timeout move to the background")
+          expect(contract).not.toContain("Background commands return immediately")
+          expect(contract).toContain("truncated: boolean")
+          expect(contract).not.toContain("shellID")
+          expect(contract).toContain("there are no separate stdout or stderr fields")
+          expect(contract).not.toContain("persistent?:")
+          expect(contract).not.toContain(ShellPersistent.wording.marker)
+          expect(contract).not.toContain(ShellPersistent.wording.cleanup)
         }),
       )
     }),
@@ -4031,16 +4039,12 @@ describe("ShellTool persistent shells", () => {
         reset()
         return withSession(tmp.path, (registry) =>
           Effect.gen(function* () {
-            const snapshot = yield* registry.snapshot()
-            const pinned = CodeModeCatalog.build(snapshot.codeModeCatalog!).blocks.filter(
-              (block) => block._tag === "tool",
-            )
-            expect(pinned.map(CodeModeCatalog.key)).toEqual(["tool:shell"])
-            expect(pinned[0]!.text).toContain("persistent?:")
-            expect(pinned[0]!.text).not.toContain("background?:")
-            expect(pinned[0]!.text).toContain("shellID")
-            expect(pinned[0]!.text).toContain(ShellPersistent.wording.marker)
-            expect(pinned[0]!.text).toContain(ShellPersistent.wording.cleanup)
+            const contract = yield* shellContract(registry)
+            expect(contract).toContain("persistent?:")
+            expect(contract).not.toContain("background?:")
+            expect(contract).toContain("shellID")
+            expect(contract).toContain(ShellPersistent.wording.marker)
+            expect(contract).toContain(ShellPersistent.wording.cleanup)
 
             const result = yield* runScript(registry, "call-persistent-codemode", {
               code: `return await tools.shell(${JSON.stringify({ command: idleCommand, timeout: 50, persistent: true })})`,
@@ -4149,14 +4153,10 @@ describe("ShellTool persistent shells", () => {
         reset()
         return withSession(tmp.path, (registry) =>
           Effect.gen(function* () {
-            const snapshot = yield* registry.snapshot()
-            const pinned = CodeModeCatalog.build(snapshot.codeModeCatalog!).blocks.filter(
-              (block) => block._tag === "tool",
-            )
-            expect(pinned.map(CodeModeCatalog.key)).toEqual(["tool:shell"])
-            expect(pinned[0]!.text).toContain("persistent?:")
-            expect(pinned[0]!.text).not.toContain("timeout?:")
-            expect(pinned[0]!.text).not.toContain("background?:")
+            const contract = yield* shellContract(registry)
+            expect(contract).toContain("persistent?:")
+            expect(contract).not.toContain("timeout?:")
+            expect(contract).not.toContain("background?:")
 
             const persistent = yield* runScript(registry, "call-join-no-timeout-persistent", {
               code: `return await tools.shell(${JSON.stringify({ command: idleCommand, persistent: true })})`,

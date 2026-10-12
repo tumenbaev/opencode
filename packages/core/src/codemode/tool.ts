@@ -245,9 +245,10 @@ const description = (full: boolean, repl: boolean) =>
       ? "Persistent REPL: top-level variables, functions and classes persist across calls (redeclarable, no `globalThis` needed).\nReturned values and logs enter conversation context; variables stay in the REPL. Keep intermediate results in variables, process them programmatically, and return only what you need for the next decision. Inspect stored results in subsequent calls instead of repeating work."
       : "Each call is a fresh program; nothing carries over from earlier calls.",
     full
-      ? "`fetch` does HTTP; `Bun.file`, `Bun.write` and `Bun.Glob` replace Node's `fs`. No imports or timers (no `setTimeout` or sleep). All other external access is via `tools`."
-      : "`fetch` does HTTP. No imports, direct filesystem access or timers (no `setTimeout` or sleep). All other external access is via `tools`.",
-    'Inside `execute`, call only tools listed in the Code Mode catalog instructions or returned by `search`, via `tools` with their exact paths and signatures; ignore tools shown outside that catalog, which this runtime lacks. Don\'t infer or normalize names; keep bracket notation like `tools.<namespace>["tool-name"](input)`.',
+      ? "`fetch` does HTTP; `Bun.file`, `Bun.write` and `Bun.Glob` replace Node's `fs`. No timers or sleep."
+      : "`fetch` does HTTP. No direct filesystem access, timers or sleep.",
+    "Imports only load exposed globals by module name. All other external access is via `tools`.",
+    'For a tool from the Code Mode catalog, call native `describe` for its exact path and signature. Don\'t infer or normalize names; keep bracket notation like `tools.<namespace>["tool-name"](input)`.',
     "Prefer an explicit `return`; if omitted, the final top-level expression becomes the result.",
     "Await every call whose completion matters; pending calls are interrupted when the script ends. Do as much as you can in one script: independent calls together with `Promise.allSettled`, dependent steps in order.",
     ...(full
@@ -263,6 +264,24 @@ const description = (full: boolean, repl: boolean) =>
         ]
       : []),
   ].join("\n")
+
+export const describe = (inventory: Inventory) => {
+  const tools = runtime(inventory).catalog
+  return {
+    name: "describe",
+    description: "Return a Code Mode tool’s full description and exact callable signature without executing it.",
+    input: Schema.Struct({
+      name: Schema.String.annotate({ description: "Exact canonical name from the Code Mode catalog." }),
+    }),
+    output: Schema.Struct({ description: Schema.String, signature: Schema.String }),
+    execute: ({ name }) =>
+      Effect.suspend(() => {
+        const tool = tools.find((tool) => tool.path === name)
+        if (!tool) return Effect.fail(new ToolError({ message: "Unknown or unavailable tool." }))
+        return Effect.succeed({ output: { description: tool.description, signature: tool.signature } })
+      }),
+  } satisfies Info
+}
 
 // Mirrors the shell tool's `timeout` and `background`; only with `full_codemode`, where every script runs as a job.
 export const FullInput = Schema.Struct({
@@ -1210,7 +1229,7 @@ export const catalog = (inventory: Inventory) => {
       type: "tool",
       name: tool.path.split(".").at(-1) ?? tool.path,
       description: tool.description,
-      // Rendered only for the tools the catalog shows.
+      // The callable signature is rendered only when a consumer reads it.
       get signature() {
         return tool.signature
       },
@@ -1244,8 +1263,8 @@ function renderCatalog(root: CatalogNode): ReadonlyArray<CodeModeCatalog.Tool | 
     })
 }
 
-// Inventories are immutable snapshots, so tool definitions, schemas, and the search index are built
-// once per inventory and shared by its catalog and every execution.
+// Inventories are immutable snapshots, so tool definitions and schemas are built once per inventory
+// and shared by the catalog, describe and every execution.
 const runtimes = new WeakMap<Inventory, CodeMode.Runtime<RunServices>>()
 
 function unlisted(inventory: Inventory): ((path: string) => CodeMode.Unlisted<Run> | undefined) | undefined {
