@@ -234,7 +234,7 @@ describe("SessionContext.select model tool policy", () => {
     Effect.gen(function* () {
       const { select } = yield* setupContext
       expect(names(yield* select("openai", "gpt-5")).join(",")).toBe(
-        "glob,grep,patch,read,shell,webfetch,websearch,execute",
+        "glob,grep,patch,read,shell,webfetch,websearch,execute,describe",
       )
     }),
   )
@@ -265,7 +265,7 @@ describe("SessionContext.select model tool policy", () => {
         }
 
         const gpt = yield* select("openai", "gpt-5")
-        expect(names(gpt)).toEqual(["execute"])
+        expect(names(gpt)).toEqual(["execute", "describe"])
         const gptListings = codeModeListings(gpt.tools.codeModeCatalog!)
         expect(gptListings.map((entry) => entry.path)).toEqual([
           "alpha.search",
@@ -293,11 +293,11 @@ describe("SessionContext.select model tool policy", () => {
         for (const name of ["glob", "grep", "webfetch"]) expect(names(deepseekDirect)).toContain(name)
 
         const claude = yield* select("anthropic", "claude-sonnet-4-5")
-        expect(names(claude)).toEqual(["execute"])
+        expect(names(claude)).toEqual(["execute", "describe"])
         expect(paths(claude).join(",")).toBe("alpha.search,opencode.session_move,patch,read,shell,websearch")
 
         const deepseek = yield* select("deepseek", "deepseek-reasoner")
-        expect(names(deepseek)).toEqual(["execute"])
+        expect(names(deepseek)).toEqual(["execute", "describe"])
         expect(paths(deepseek).join(",")).toBe("alpha.search,opencode.session_move,patch,read,shell,websearch")
 
         yield* websearch.select(false)

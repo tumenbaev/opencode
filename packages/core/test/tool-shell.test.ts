@@ -1145,24 +1145,30 @@ describe("ShellTool", () => {
       return withSession(tmp.path, (registry) =>
         Effect.gen(function* () {
           const snapshot = yield* registry.snapshot()
-          // Pinned: listed even when the catalog has no room for other tools, with the result contract in the field
-          // annotations.
+          // The catalog lists only the name; describe returns the full contract.
           const pinned = CodeModeCatalog.build(snapshot.codeModeCatalog!).blocks.filter(
             (block) => block._tag === "tool",
           )
           expect(pinned.map(CodeModeCatalog.key)).toEqual(["tool:shell"])
-          expect(pinned[0]!.text).toContain("Execute a shell command and return its output.")
-          expect(pinned[0]!.text).toContain("A command still running after its timeout is stopped and the call throws.")
-          expect(pinned[0]!.text).toContain("timeout?:")
-          expect(pinned[0]!.text).toContain(
+          expect(pinned[0]!.text).toBe("- shell")
+          const described = yield* snapshot.execute({
+            sessionID,
+            ...toolIdentity,
+            call: { type: "tool-call", id: "describe-shell", name: "describe", input: { name: "shell" } },
+          })
+          const contract = `${described.output.description}\n${described.output.signature}`
+          expect(contract).toContain("Execute a shell command and return its output.")
+          expect(contract).toContain("A command still running after its timeout is stopped and the call throws.")
+          expect(contract).toContain("timeout?:")
+          expect(contract).toContain(
             "Stops the command and throws after this many milliseconds (default 600000, max 7200000).",
           )
-          expect(pinned[0]!.text).not.toContain("background?:")
-          expect(pinned[0]!.text).not.toContain("after their timeout move to the background")
-          expect(pinned[0]!.text).not.toContain("Background commands return immediately")
-          expect(pinned[0]!.text).toContain("truncated: boolean")
-          expect(pinned[0]!.text).not.toContain("shellID")
-          expect(pinned[0]!.text).toContain("there are no separate stdout or stderr fields")
+          expect(contract).not.toContain("background?:")
+          expect(contract).not.toContain("after their timeout move to the background")
+          expect(contract).not.toContain("Background commands return immediately")
+          expect(contract).toContain("truncated: boolean")
+          expect(contract).not.toContain("shellID")
+          expect(contract).toContain("there are no separate stdout or stderr fields")
         }),
       )
     }),

@@ -126,6 +126,7 @@ describe("MCP tools", () => {
       const catalog = snapshot.codeModeCatalog
       if (!catalog) return yield* Effect.die(new Error("expected a Code Mode catalog"))
       expect(codeModeListings(catalog).find((tool) => tool.path === "fixture.typed")?.line).toContain("ok: boolean")
+      expect((yield* call("describe", { name: "fixture.typed" })).output?.signature).toContain("ok: boolean")
       expect(snapshot.definitions.find((tool) => tool.name === "direct_echo")?.inputSchema).not.toHaveProperty(
         "properties.sessionID",
       )
