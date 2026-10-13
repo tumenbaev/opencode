@@ -374,6 +374,9 @@ export const SessionHandler = HttpApiBuilder.group(Api, "server.session", (handl
                     }),
                   ),
                 ),
+                Effect.catchTag("Session.StepFailedError", (error) =>
+                  Effect.fail(new InvalidRequestError({ message: error.message, field: "text" })),
+                ),
                 Effect.catchTags(promptErrors),
                 locationErrors,
               ),
