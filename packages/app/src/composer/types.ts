@@ -66,4 +66,5 @@ export type ComposerSuggestion = {
     | ComposerSkillPart
     | ComposerSessionPart
     | ComposerAttachmentMentionPart
+  local?: boolean
 }
