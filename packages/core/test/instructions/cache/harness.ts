@@ -793,6 +793,7 @@ export class App {
           active: coordinator.active,
           isActive: coordinator.isActive,
           resume: coordinator.run,
+          maintenance: coordinator.maintenance,
           wake: coordinator.wake,
           poke: coordinator.poke,
           interrupt: (sessionID) => coordinator.interrupt(sessionID),

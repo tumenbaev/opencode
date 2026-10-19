@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test"
-import { Context, Deferred, Effect, Exit, Fiber, Layer, Schema, Scope, Stream } from "effect"
+import { Context, Deferred, Effect, Exit, Fiber, Layer, Option, Schema, Scope, Stream } from "effect"
 import { AIError, StreamEvent } from "@opencode/ai/effect"
 import { ChatCompletions } from "@opencode/ai/apis"
 import { TestLLM } from "@opencode/ai/testing"
@@ -105,6 +105,7 @@ const executionNode = makeGlobalNode({
         })
       })
       return SessionExecution.Service.of({
+        maintenance: (_id, effect) => effect.pipe(Effect.map(Option.some)),
         active: Effect.succeed(new Set()),
         isActive: () => Effect.succeed(false),
         resume: complete,
@@ -1120,6 +1121,7 @@ describe("SubagentJob cancellation", () => {
       const interrupted = new Set<Session.ID>()
       const claimed = new Set<Session.ID>()
       const execution = SessionExecution.Service.of({
+        maintenance: (_id, effect) => effect.pipe(Effect.map(Option.some)),
         active: Effect.succeed(new Set<Session.ID>()),
         isActive: () => Effect.succeed(false),
         resume: (sessionID) =>

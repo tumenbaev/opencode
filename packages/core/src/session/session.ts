@@ -1,6 +1,6 @@
 export * as Session from "./session.js"
 
-import { DateTime, Effect, Fiber, Scope } from "effect"
+import { DateTime, Effect, Fiber, Option, Scope } from "effect"
 import type { Agent } from "@opencode/schema/agent"
 import type { Model } from "@opencode/schema/model"
 import type { Permission } from "@opencode/schema/permission"
@@ -33,6 +33,8 @@ import { SessionSkill } from "./skill.js"
 import { SessionSchema } from "./schema.js"
 import { SessionStore } from "./store.js"
 import { SessionSynthetic } from "./synthetic.js"
+import { SessionTrimming } from "./trimming.js"
+import type { SessionTrimming as TrimmingContract } from "@opencode/schema/session-trimming"
 
 export const requireOpen = (session: SessionSchema.Info) =>
   CodeModeAgents.isClosedWorker(session.id, session.metadata) || CodeModeAgents.isStopping(session.id)
@@ -308,6 +310,25 @@ export const make = Effect.fn("Session.make")(function* () {
     yield* get(sessionID)
     yield* execution.awaitIdle(sessionID)
   })
+  const trim = Effect.fn("Session.trim")(function* (sessionID: SessionSchema.ID) {
+    const session = yield* get(sessionID)
+    const result = yield* execution.maintenance(
+      sessionID,
+      SessionTrimming.Service.use((trimming) => trimming.run(sessionID)).pipe(
+        instances.provide(session),
+        Effect.orDie,
+      ),
+    )
+    return Option.getOrElse(
+      result,
+      (): TrimmingContract.Result => ({
+        status: "busy",
+        beforeTokens: 0,
+        afterTokens: 0,
+        groups: 0,
+      }),
+    )
+  })
   const resume = Effect.fn("Session.resume")(function* (sessionID: SessionSchema.ID) {
     const session = yield* get(sessionID)
     yield* requireOpen(session)
@@ -372,6 +393,7 @@ export const make = Effect.fn("Session.make")(function* () {
     shell,
     skill,
     compact,
+    trim,
     wait,
     resume,
     interrupt,
@@ -398,6 +420,7 @@ export const make = Effect.fn("Session.make")(function* () {
     const shell = operations.shell.bind(undefined, sessionID)
     const skill = operations.skill.bind(undefined, sessionID)
     const compact = operations.compact.bind(undefined, sessionID)
+    const trim = operations.trim.bind(undefined, sessionID)
     const wait = operations.wait.bind(undefined, sessionID)
     const resume = operations.resume.bind(undefined, sessionID)
     const interrupt = operations.interrupt.bind(undefined, sessionID)
@@ -427,6 +450,7 @@ export const make = Effect.fn("Session.make")(function* () {
       shell,
       skill,
       compact,
+      trim,
       wait,
       resume,
       interrupt,

@@ -1,11 +1,72 @@
 import { describe, expect } from "bun:test"
-import { Cause, Deferred, Effect, Exit, Fiber, Layer } from "effect"
+import { Cause, Deferred, Effect, Exit, Fiber, Layer, Option } from "effect"
 import { SessionRunCoordinator } from "@opencode/core/session/run-coordinator"
 import { testEffect } from "./lib/effect"
 
 const it = testEffect(Layer.empty)
 
 describe("SessionRunCoordinator", () => {
+  it.effect("maintenance survives disconnect and Stop, then drains pending work once", () =>
+    Effect.gen(function* () {
+      const started = yield* Deferred.make<void>()
+      const release = yield* Deferred.make<void>()
+      const events: string[] = []
+      const coordinator = yield* SessionRunCoordinator.make({
+        started: () => Effect.sync(() => void events.push("started")),
+        drain: () => Effect.sync(() => void events.push("drain")),
+        settled: () => Effect.sync(() => void events.push("settled")),
+      })
+      const caller = yield* coordinator
+        .maintenance(
+          "session",
+          Deferred.succeed(started, undefined).pipe(
+            Effect.andThen(Deferred.await(release)),
+            Effect.ensuring(Effect.sync(() => void events.push("finished"))),
+          ),
+        )
+        .pipe(Effect.forkChild)
+      yield* Deferred.await(started)
+      yield* Fiber.interrupt(caller)
+      expect(yield* coordinator.maintenance("session", Effect.void)).toEqual(Option.none())
+      expect(yield* coordinator.maintenance("other", Effect.succeed(1))).toEqual(Option.some(1))
+      yield* coordinator.wake("session")
+      yield* coordinator.wake("session")
+      expect(yield* coordinator.interrupt("session")).toBe(false)
+      expect(yield* coordinator.draining).toEqual(new Set())
+      expect(events).toEqual([])
+      yield* Deferred.succeed(release, undefined)
+      yield* coordinator.awaitIdle("session")
+      expect(events).toEqual(["finished", "started", "drain", "settled"])
+    }),
+  )
+
+  it.effect("explicit resume waits for maintenance cleanup even on failure", () =>
+    Effect.gen(function* () {
+      const started = yield* Deferred.make<void>()
+      const release = yield* Deferred.make<void>()
+      const drains: boolean[] = []
+      const coordinator = yield* SessionRunCoordinator.make({
+        drain: (_, force) => Effect.sync(() => void drains.push(force)),
+      })
+      const operation = yield* coordinator
+        .maintenance(
+          "session",
+          Deferred.succeed(started, undefined).pipe(
+            Effect.andThen(Deferred.await(release)),
+            Effect.andThen(Effect.fail("failed")),
+          ),
+        )
+        .pipe(Effect.exit, Effect.forkChild)
+      yield* Deferred.await(started)
+      const resume = yield* coordinator.run("session").pipe(Effect.forkChild({ startImmediately: true }))
+      expect(drains).toEqual([])
+      yield* Deferred.succeed(release, undefined)
+      expect(yield* Fiber.join(operation)).toEqual(Exit.fail("failed"))
+      yield* Fiber.join(resume)
+      expect(drains).toEqual([true])
+    }),
+  )
+
   it.effect("joins concurrent resumes for one key", () =>
     Effect.gen(function* () {
       const gate = yield* Deferred.make<void>()

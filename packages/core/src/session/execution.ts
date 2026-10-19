@@ -1,11 +1,13 @@
 export * as SessionExecution from "./execution.js"
 
 import { Cause, Clock, Context, Effect, Exit, Layer, Option } from "effect"
+import { and, eq, exists, isNotNull, or } from "drizzle-orm"
 import { Bus } from "../bus.js"
 import { CodeModeJob } from "../codemode/job.js"
 import { Database } from "../database/database.js"
 import { Flag } from "../flag.js"
 import { Job } from "../job.js"
+import { JobTable } from "../job/sql.js"
 import { Instance } from "../instance/service.js"
 import { SessionBackground } from "./background.js"
 import { makeGlobalNode } from "@opencode/util/effect/app-node"
@@ -17,23 +19,29 @@ import { SessionProjector } from "./projector.js"
 import { SessionRunCoordinator } from "./run-coordinator.js"
 import { SessionRunner } from "./runner/index.js"
 import { SessionSchema } from "./schema.js"
+import { SessionTable } from "./sql.js"
 import { SessionStore } from "./store.js"
 import { SessionSynthetic } from "./synthetic.js"
 import { toSessionError } from "./to-session-error.js"
 
 export interface Interface {
-  /** Snapshots active execution owned by this process. */
+  /** Snapshots active execution and maintenance reservations owned by this process. */
   readonly active: Effect.Effect<ReadonlySet<SessionSchema.ID>>
   /** Checks process-local ownership, including interruption cleanup and terminal settlement. */
   readonly isActive: (sessionID: SessionSchema.ID) => Effect.Effect<boolean>
   /**
-   * Starts execution while idle or joins the active execution. `continued` picks up a turn a
-   * restart interrupted, so queued prompts keep waiting until that turn ends.
+   * Starts or joins execution, waiting for maintenance cleanup if needed.
+   * `continued` picks up a turn a restart interrupted, so queued prompts wait until it ends.
    */
   readonly resume: (
     sessionID: SessionSchema.ID,
     options?: { readonly continued?: boolean },
   ) => Effect.Effect<void, SessionRunner.RunError>
+  /** Reserve idle ownership without starting a turn or claiming the doorbell. */
+  readonly maintenance: <A, E2, R>(
+    sessionID: SessionSchema.ID,
+    effect: Effect.Effect<A, E2, R>,
+  ) => Effect.Effect<Option.Option<A>, E2, R>
   /**
    * Rings the Session's doorbell for newly recorded work, then pokes it. Repeated wakeups may
    * coalesce. Callers whose admission already rang the doorbell in its own transaction poke instead.
@@ -54,7 +62,7 @@ export interface Interface {
       readonly resume?: boolean
     },
   ) => Effect.Effect<boolean>
-  /** Resolves once this process owns no active execution for the Session. Returns immediately when idle and never starts work. */
+  /** Resolves once this process owns no execution or maintenance for the Session. Never starts work. */
   readonly awaitIdle: (sessionID: SessionSchema.ID) => Effect.Effect<void>
   /** Rechecks a held subagent report after blocking work settles or is cancelled. */
   readonly recheckSubagent?: (
@@ -200,6 +208,7 @@ export const layer = Layer.effect(
       db
         .transaction(() =>
           Effect.gen(function* () {
+            if (coordinator.isMaintenance(sessionID)) return false
             yield* SessionDoorbell.silence(db, sessionID)
             return yield* coordinator.interrupt(sessionID, reason)
           }),
@@ -353,6 +362,8 @@ export const layer = Layer.effect(
           const { interrupted, resumable } = yield* db
             .transaction(() =>
               Effect.gen(function* () {
+                // Stop targets a turn, not trimming or prompts queued behind it.
+                if (coordinator.isMaintenance(sessionID)) return { interrupted: false, resumable: false }
                 // `resume` checks the control boundary to decide whether to ring. Once rung, the
                 // boolean doorbell drains queued prompts in order after the control work finishes.
                 const next = options?.resume ? yield* SessionInbox.boundary(db, sessionID, "control") : undefined
@@ -369,6 +380,29 @@ export const layer = Layer.effect(
           return interrupted
         }),
       resume: coordinator.run,
+      maintenance: (sessionID, effect) =>
+        Effect.gen(function* () {
+          if (yield* coordinator.isActive(sessionID)) return Option.none()
+          // Startup recovery runs alongside requests and skips locally owned Sessions.
+          // An unfinished claim or recoverable child job is not idle, even before recovery owns it.
+          const childJob = db
+            .select({ id: JobTable.id })
+            .from(JobTable)
+            .where(and(eq(JobTable.child_session_id, sessionID), eq(JobTable.status, "running")))
+          const recovering = yield* db
+            .select({ id: SessionTable.id })
+            .from(SessionTable)
+            .where(
+              and(
+                eq(SessionTable.id, sessionID),
+                or(isNotNull(SessionTable.time_suspended), eq(SessionTable.doorbell, true), exists(childJob)),
+              ),
+            )
+            .get()
+            .pipe(Effect.orDie)
+          if (recovering) return Option.none()
+          return yield* coordinator.maintenance(sessionID, effect)
+        }),
       wake: coordinator.wake,
       poke: coordinator.poke,
       awaitIdle: coordinator.awaitIdle,
@@ -426,6 +460,7 @@ export const noopLayer = Layer.succeed(
     active: Effect.succeed(new Set()),
     isActive: () => Effect.succeed(false),
     resume: () => Effect.void,
+    maintenance: (_sessionID, effect) => effect.pipe(Effect.map(Option.some)),
     wake: () => Effect.void,
     poke: () => Effect.void,
     interrupt: () => Effect.succeed(false),

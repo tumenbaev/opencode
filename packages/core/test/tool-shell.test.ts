@@ -11,6 +11,7 @@ import {
   Exit,
   Fiber,
   Layer,
+  Option,
   Queue,
   Schedule,
   Schema,
@@ -147,6 +148,7 @@ const executionNode = makeGlobalNode({
         })
       })
       return SessionExecution.Service.of({
+        maintenance: (_id, effect) => effect.pipe(Effect.map(Option.some)),
         active: Effect.succeed(new Set()),
         isActive: () => Effect.succeed(false),
         resume: complete,
