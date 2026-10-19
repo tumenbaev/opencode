@@ -1647,7 +1647,12 @@ test.skipIf(process.platform === "win32").each(["manual", "select"] as const)(
       )
       setup.mockInput.pressKey("x", { ctrl: true })
       setup.mockInput.pressArrow("down")
-      await setup.waitForFrame((frame) => frame.includes("Subagents") && frame.includes("Terminals"))
+      // Fork: the compact picker omits tab headers and terminals.
+      await setup.waitForFrame(
+        (frame) =>
+          frame.includes("No subagents") &&
+          !(setup.renderer.currentFocusedRenderable instanceof EmbeddedTerminalRenderable),
+      )
       // A failed toBeInstanceOf prints the whole renderable tree, millions of lines.
       expect(setup.renderer.currentFocusedRenderable instanceof EmbeddedTerminalRenderable).toBeFalse()
 
@@ -3218,4 +3223,3 @@ test.each([100])(
   },
   15_000,
 )
-

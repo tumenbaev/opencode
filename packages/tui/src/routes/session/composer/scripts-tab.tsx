@@ -14,7 +14,6 @@ export function ScriptsTab(props: { sessionID: string }) {
   const client = useClient()
   const theme = useTheme()
   const composer = useComposerTab()
-  const shortcuts = Keymap.useShortcuts()
 
   // Scripts show for the main session only, like desktop.
   const runningScripts = createMemo(() =>
@@ -69,10 +68,6 @@ export function ScriptsTab(props: { sessionID: string }) {
           composer.register({
             id: "scripts",
             label: "Scripts",
-            hints: () =>
-              runningScripts()[store.selected]
-                ? [{ label: "cancel", shortcut: shortcuts.get("composer.script.cancel") ?? "" }]
-                : [],
           }),
         )
       },
