@@ -7,7 +7,7 @@ const tool = (name: string, pinned = false): CodeModeCatalog.Tool => ({
   type: "tool",
   name,
   description: "hidden description",
-  get signature() {
+  get signature(): string {
     throw new Error("signature should not be read")
   },
   pinned,

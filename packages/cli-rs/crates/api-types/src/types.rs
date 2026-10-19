@@ -4915,6 +4915,20 @@ pub struct SessionMessageContentUpdated {
     pub data: SessionMessageContentUpdatedData,
 }
 
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+pub struct SessionContextBudgetReached {
+    pub id: EventID,
+    #[serde(serialize_with = "crate::ser::number")]
+    pub created: f64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub metadata: Option<IndexMap<String, serde_json::Value>>,
+    pub r#type: tag::SessionContextBudgetReached,
+    pub durable: SessionCreatedDurable,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub location: Option<LocationRef>,
+    pub data: SessionArchivedData,
+}
+
 /// `Session.Event.Durable`, tagged by `type`.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(untagged)]
@@ -4969,6 +4983,7 @@ pub enum SessionEventDurable {
     SessionRevertCommitted(SessionRevertCommitted),
     SessionUsageRecorded(SessionUsageRecorded),
     SessionMessageContentUpdated(SessionMessageContentUpdated),
+    SessionContextBudgetReached(SessionContextBudgetReached),
     /// A member this client does not know, kept as it arrived.
     Unknown(serde_json::Value),
 }
@@ -5032,6 +5047,7 @@ impl SessionEventDurable {
             Some("session.revert.committed") => raw.variant().map(Self::SessionRevertCommitted),
             Some("session.usage.recorded") => raw.variant().map(Self::SessionUsageRecorded),
             Some("session.message.content.updated") => raw.variant().map(Self::SessionMessageContentUpdated),
+            Some("session.context.budget.reached") => raw.variant().map(Self::SessionContextBudgetReached),
             _ => raw.unknown().map(Self::Unknown),
         }
     }
@@ -5091,6 +5107,7 @@ impl SessionEventDurable {
             Self::SessionRevertCommitted(value) => value.r#type.as_str(),
             Self::SessionUsageRecorded(value) => value.r#type.as_str(),
             Self::SessionMessageContentUpdated(value) => value.r#type.as_str(),
+            Self::SessionContextBudgetReached(value) => value.r#type.as_str(),
             Self::Unknown(value) => value.get("type").and_then(serde_json::Value::as_str).unwrap_or_default(),
         }
     }
@@ -5148,6 +5165,7 @@ impl SessionEventDurable {
             Self::SessionRevertCommitted(value) => value.id.as_str(),
             Self::SessionUsageRecorded(value) => value.id.as_str(),
             Self::SessionMessageContentUpdated(value) => value.id.as_str(),
+            Self::SessionContextBudgetReached(value) => value.id.as_str(),
             Self::Unknown(value) => value.get("id").and_then(serde_json::Value::as_str).unwrap_or_default(),
         }
     }
@@ -5205,6 +5223,7 @@ impl SessionEventDurable {
             Self::SessionRevertCommitted(value) => value.created,
             Self::SessionUsageRecorded(value) => value.created,
             Self::SessionMessageContentUpdated(value) => value.created,
+            Self::SessionContextBudgetReached(value) => value.created,
             Self::Unknown(value) => value.get("created").and_then(serde_json::Value::as_f64).unwrap_or_default(),
         }
     }
@@ -5262,6 +5281,7 @@ impl SessionEventDurable {
             Self::SessionRevertCommitted(value) => value.metadata.as_ref(),
             Self::SessionUsageRecorded(value) => value.metadata.as_ref(),
             Self::SessionMessageContentUpdated(value) => value.metadata.as_ref(),
+            Self::SessionContextBudgetReached(value) => value.metadata.as_ref(),
             Self::Unknown(_) => None,
         }
     }
@@ -5319,6 +5339,7 @@ impl SessionEventDurable {
             Self::SessionRevertCommitted(value) => value.durable.aggregate_id.as_str(),
             Self::SessionUsageRecorded(value) => value.durable.aggregate_id.as_str(),
             Self::SessionMessageContentUpdated(value) => value.durable.aggregate_id.as_str(),
+            Self::SessionContextBudgetReached(value) => value.durable.aggregate_id.as_str(),
             Self::Unknown(value) => {
                 value.pointer("/durable/aggregateID").and_then(serde_json::Value::as_str).unwrap_or_default()
             }
@@ -5378,6 +5399,7 @@ impl SessionEventDurable {
             Self::SessionRevertCommitted(value) => value.durable.seq,
             Self::SessionUsageRecorded(value) => value.durable.seq,
             Self::SessionMessageContentUpdated(value) => value.durable.seq,
+            Self::SessionContextBudgetReached(value) => value.durable.seq,
             Self::Unknown(value) => {
                 value.pointer("/durable/seq").and_then(serde_json::Value::as_i64).unwrap_or_default()
             }
@@ -5437,6 +5459,7 @@ impl SessionEventDurable {
             Self::SessionRevertCommitted(value) => value.durable.version,
             Self::SessionUsageRecorded(value) => value.durable.version,
             Self::SessionMessageContentUpdated(value) => value.durable.version,
+            Self::SessionContextBudgetReached(value) => value.durable.version,
             Self::Unknown(value) => {
                 value.pointer("/durable/version").and_then(serde_json::Value::as_i64).unwrap_or_default()
             }
@@ -5496,6 +5519,7 @@ impl SessionEventDurable {
             Self::SessionRevertCommitted(value) => value.location.as_ref(),
             Self::SessionUsageRecorded(value) => value.location.as_ref(),
             Self::SessionMessageContentUpdated(value) => value.location.as_ref(),
+            Self::SessionContextBudgetReached(value) => value.location.as_ref(),
             Self::Unknown(_) => None,
         }
     }
@@ -5553,6 +5577,7 @@ impl SessionEventDurable {
             Self::SessionRevertCommitted(value) => value.data.session_id.as_str(),
             Self::SessionUsageRecorded(value) => value.data.session_id.as_str(),
             Self::SessionMessageContentUpdated(value) => value.data.session_id.as_str(),
+            Self::SessionContextBudgetReached(value) => value.data.session_id.as_str(),
             Self::Unknown(value) => {
                 value.pointer("/data/sessionID").and_then(serde_json::Value::as_str).unwrap_or_default()
             }
@@ -5637,7 +5662,8 @@ impl SessionLogItem {
             | Some("session.revert.cleared")
             | Some("session.revert.committed")
             | Some("session.usage.recorded")
-            | Some("session.message.content.updated") => raw.variant().map(Self::Durable),
+            | Some("session.message.content.updated")
+            | Some("session.context.budget.reached") => raw.variant().map(Self::Durable),
             Some("log.synced") => raw.variant().map(Self::LogSynced),
             _ => raw.unknown().map(Self::Unknown),
         }
@@ -15875,6 +15901,7 @@ pub mod tag {
         SessionAgentSelected = "session.agent.selected", SessionArchived = "session.archived",
         SessionCompactionDelta = "session.compaction.delta", SessionCompactionEnded = "session.compaction.ended",
         SessionCompactionFailed = "session.compaction.failed", SessionCompactionStarted = "session.compaction.started",
+        SessionContextBudgetReached = "session.context.budget.reached",
         SessionContextTrimmed = "session.context.trimmed", SessionCreated = "session.created",
         SessionDeleted = "session.deleted", SessionExecutionFailed = "session.execution.failed",
         SessionExecutionInterrupted = "session.execution.interrupted",

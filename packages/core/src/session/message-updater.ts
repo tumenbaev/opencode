@@ -96,6 +96,8 @@ export function update(adapter: Adapter, event: SessionEvent.DurableEvent): Effe
     })
 
   switch (event.type) {
+    case "session.context.budget.reached":
+      return Effect.void
     case "session.context.trimmed":
       return Effect.void
     case "session.message.content.updated":
