@@ -1946,7 +1946,7 @@ test("lists slash commands in their built-in order", async ({ page }) => {
       { name: "init", description: "Create AGENTS.md" },
       { name: "review", description: "Review changes" },
     ],
-    // A sent message enables /undo, /compact and /fork.
+    // A sent message enables /undo, /compact, /trim and /fork.
     pageMessages: () => ({ items: [{ id: "msg_slash", type: "user", text: "Hello", time: { created: T0 } }] }),
   })
 
@@ -1958,6 +1958,7 @@ test("lists slash commands in their built-in order", async ({ page }) => {
     "/new",
     "/undo",
     "/compact",
+    "/trim",
     "/fork",
     "/export",
     "/open",
@@ -1970,6 +1971,29 @@ test("lists slash commands in their built-in order", async ({ page }) => {
     "/agent",
     "/btw",
   ])
+})
+
+test("/trim reviews history in place and reports the token change", async ({ page }) => {
+  const { editor, session } = await openSession(page, {
+    name: "ComposerTrim",
+    pageMessages: () => ({ items: [{ id: "msg_trim", type: "user", text: "Hello", time: { created: T0 } }] }),
+    trim: { status: "completed", beforeTokens: 128450, afterTokens: 76320, groups: 8 },
+  })
+
+  const request = await holdRoute(page, `**/api/session/${session.id}/trim`, { method: "POST" })
+  const progress = page.getByText("Reviewing historical context for trimming…", { exact: true })
+
+  await editor.fill("/trim")
+  await expect(page.locator('[data-suggestion-id="session.trim"]')).toHaveAttribute("data-active", "")
+  await editor.press("Enter")
+  await expect(progress).toBeVisible()
+  await expect(editor).toBeEmpty()
+  request.release()
+  await expect(page.getByText("Historical context trimmed", { exact: true })).toBeVisible()
+  await expect(page.getByText("128,450 → 76,320 tokens · 8 groups", { exact: true })).toBeVisible()
+  await expect(progress).toBeHidden()
+  await expect(page.locator('[data-timeline-row="UserMessage"]')).toHaveCount(1)
+  expect(request.requests).toHaveLength(1)
 })
 
 test("/usage opens the Usage dialog", async ({ page }) => {

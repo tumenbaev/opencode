@@ -1,4 +1,6 @@
-// --- Session commands: /compact and opening the /fork, /open and /mcp dialogs ---
+import type { SessionTrimmingResult } from "@opencode/client/promise"
+
+// --- Session commands: /compact, /trim and opening the /fork, /open and /mcp dialogs ---
 
 // A dialog's chunk that has not loaded by then is reported as a failed request.
 export const SESSION_DIALOG_LOAD_TIMEOUT_MS = 15_000
@@ -7,15 +9,15 @@ export const SESSION_DIALOG_LOAD_TIMEOUT_MS = 15_000
 export type SessionDialogKind = "fork" | "jump" | "palette" | "mcp"
 
 /**
- * The session commands stay mounted while tabs switch between sessions, so compactions are keyed by the session they
- * run for; a dialog loads for the session it was asked from and does not open over another. /export runs through
- * `export-machine.ts`.
+ * The session commands stay mounted across tab switches, so compactions and trims are keyed by session.
+ * A dialog loads for the session it was asked from and does not open over another. /export runs through `export-machine.ts`.
  */
 export type SessionCommandsState =
   | {
       readonly status: "active"
       readonly issued: number
       readonly compacting: Readonly<Record<string, number>>
+      readonly trimming: Readonly<Record<string, number>>
       readonly dialog:
         | { readonly status: "closed" }
         | {
@@ -31,6 +33,14 @@ export type SessionCommandsEvent =
   | { readonly type: "compact.requested"; readonly sessionID: string }
   | { readonly type: "compact.succeeded"; readonly attempt: number; readonly sessionID: string }
   | { readonly type: "compact.failed"; readonly attempt: number; readonly sessionID: string; readonly cause: unknown }
+  | { readonly type: "trim.requested"; readonly sessionID: string }
+  | {
+      readonly type: "trim.finished"
+      readonly attempt: number
+      readonly sessionID: string
+      readonly result: SessionTrimmingResult
+    }
+  | { readonly type: "trim.failed"; readonly attempt: number; readonly sessionID: string; readonly cause: unknown }
   | { readonly type: "dialog.requested"; readonly kind: SessionDialogKind; readonly sessionKey: string }
   | { readonly type: "dialog.loaded"; readonly attempt: number }
   | { readonly type: "dialog.load-failed"; readonly attempt: number; readonly cause: unknown }
@@ -40,6 +50,9 @@ export type SessionCommandsEvent =
 
 export type SessionCommandsEffect =
   | { readonly type: "compact.run"; readonly attempt: number; readonly sessionID: string }
+  | { readonly type: "trim.run"; readonly attempt: number; readonly sessionID: string }
+  | { readonly type: "toast.trim"; readonly sessionID: string; readonly result: SessionTrimmingResult }
+  | { readonly type: "toast.trim-failed"; readonly sessionID: string; readonly cause: unknown }
   | {
       readonly type: "dialog.load"
       readonly attempt: number
@@ -57,7 +70,11 @@ export type SessionCommandsTransition = {
 }
 
 export function createSessionCommandsState(): SessionCommandsState {
-  return { status: "active", issued: 0, compacting: {}, dialog: { status: "closed" } }
+  return { status: "active", issued: 0, compacting: {}, trimming: {}, dialog: { status: "closed" } }
+}
+
+export function selectTrimAttempt(state: SessionCommandsState, sessionID: string | undefined) {
+  return state.status === "active" && sessionID ? state.trimming[sessionID] : undefined
 }
 
 export function transitionSessionCommands(
@@ -86,6 +103,30 @@ export function transitionSessionCommands(
     if (event.type === "compact.succeeded") return { state: next, effects: [] }
 
     return { state: next, effects: [{ type: "toast.request-failed", cause: event.cause }] }
+  }
+
+  if (event.type === "trim.requested") {
+    if (state.trimming[event.sessionID] !== undefined) return unchanged(state)
+    const attempt = state.issued + 1
+
+    return {
+      state: { ...state, issued: attempt, trimming: { ...state.trimming, [event.sessionID]: attempt } },
+      effects: [{ type: "trim.run", attempt, sessionID: event.sessionID }],
+    }
+  }
+
+  if (event.type === "trim.finished" || event.type === "trim.failed") {
+    const { sessionID, attempt } = event
+
+    if (state.trimming[sessionID] !== attempt) return unchanged(state)
+    const next = { ...state, trimming: omit(state.trimming, sessionID) }
+
+    if (event.type === "trim.failed")
+      return { state: next, effects: [{ type: "toast.trim-failed", sessionID, cause: event.cause }] }
+
+    if (event.result.status === "busy") return { state: next, effects: [] }
+
+    return { state: next, effects: [{ type: "toast.trim", sessionID, result: event.result }] }
   }
 
   if (event.type === "dialog.requested") {

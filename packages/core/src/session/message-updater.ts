@@ -96,6 +96,8 @@ export function update(adapter: Adapter, event: SessionEvent.DurableEvent): Effe
     })
 
   switch (event.type) {
+    case "session.context.trimmed":
+      return Effect.void
     case "session.message.content.updated":
       return adapter.replaceAssistantParts(event.data.messageID, decodeAssistantContent(event.data.content))
     case "session.agent.selected":

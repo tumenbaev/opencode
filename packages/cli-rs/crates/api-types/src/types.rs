@@ -1140,6 +1140,34 @@ pub struct SessionInboxCompaction {
 /// Output of `Client::session_compact`.
 pub type SessionCompactOutput = SessionInboxCompaction;
 
+/// Input of `Client::session_trim`.
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct SessionTrimInput {
+    pub session_id: SessionID,
+}
+
+literal_enum! {
+SessionTrimmingResultStatus {
+    Busy => "busy",
+    Unchanged => "unchanged",
+    Stale => "stale",
+    Completed => "completed",
+}
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct SessionTrimmingResult {
+    pub status: SessionTrimmingResultStatus,
+    #[serde(rename = "beforeTokens")]
+    pub before_tokens: i64,
+    #[serde(rename = "afterTokens")]
+    pub after_tokens: i64,
+    pub groups: i64,
+}
+
+/// Output of `Client::session_trim`.
+pub type SessionTrimOutput = SessionTrimmingResult;
+
 /// Input of `Client::session_revert_stage`.
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct SessionRevertStageInput {
@@ -1172,6 +1200,8 @@ pub struct SessionContextInput {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
 pub struct SessionMessageAgentSelected {
     pub id: SessionMessageID,
+    #[serde(rename = "contextReplacement", default, skip_serializing_if = "Option::is_none")]
+    pub context_replacement: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub metadata: Option<IndexMap<String, serde_json::Value>>,
     pub time: SessionInboxUserTime,
@@ -1184,6 +1214,8 @@ pub struct SessionMessageAgentSelected {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
 pub struct SessionMessageModelSelected {
     pub id: SessionMessageID,
+    #[serde(rename = "contextReplacement", default, skip_serializing_if = "Option::is_none")]
+    pub context_replacement: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub metadata: Option<IndexMap<String, serde_json::Value>>,
     pub time: SessionInboxUserTime,
@@ -1205,6 +1237,8 @@ pub struct SessionMessageLocationSwitchedPrevious {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
 pub struct SessionMessageLocationSwitched {
     pub id: SessionMessageID,
+    #[serde(rename = "contextReplacement", default, skip_serializing_if = "Option::is_none")]
+    pub context_replacement: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub metadata: Option<IndexMap<String, serde_json::Value>>,
     pub time: SessionInboxUserTime,
@@ -1221,6 +1255,8 @@ pub struct SessionMessageLocationSwitched {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
 pub struct SessionMessageUser {
     pub id: SessionMessageID,
+    #[serde(rename = "contextReplacement", default, skip_serializing_if = "Option::is_none")]
+    pub context_replacement: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub metadata: Option<IndexMap<String, serde_json::Value>>,
     pub time: SessionInboxUserTime,
@@ -1237,6 +1273,8 @@ pub struct SessionMessageUser {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
 pub struct SessionMessageSynthetic {
     pub id: SessionMessageID,
+    #[serde(rename = "contextReplacement", default, skip_serializing_if = "Option::is_none")]
+    pub context_replacement: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub metadata: Option<IndexMap<String, serde_json::Value>>,
     pub time: SessionInboxUserTime,
@@ -1249,6 +1287,8 @@ pub struct SessionMessageSynthetic {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
 pub struct SessionMessageSystem {
     pub id: SessionMessageID,
+    #[serde(rename = "contextReplacement", default, skip_serializing_if = "Option::is_none")]
+    pub context_replacement: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub metadata: Option<IndexMap<String, serde_json::Value>>,
     pub time: SessionInboxUserTime,
@@ -1261,6 +1301,8 @@ pub struct SessionMessageSystem {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
 pub struct SessionMessageSkill {
     pub id: SessionMessageID,
+    #[serde(rename = "contextReplacement", default, skip_serializing_if = "Option::is_none")]
+    pub context_replacement: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub metadata: Option<IndexMap<String, serde_json::Value>>,
     pub time: SessionInboxUserTime,
@@ -1327,6 +1369,8 @@ pub struct SessionMessageShellOutput {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct SessionMessageShell {
     pub id: SessionMessageID,
+    #[serde(rename = "contextReplacement", default, skip_serializing_if = "Option::is_none")]
+    pub context_replacement: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub metadata: Option<IndexMap<String, serde_json::Value>>,
     pub time: SessionMessageShellTime,
@@ -1640,6 +1684,8 @@ pub struct SessionMessageAssistantRetry {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
 pub struct SessionMessageAssistant {
     pub id: SessionMessageID,
+    #[serde(rename = "contextReplacement", default, skip_serializing_if = "Option::is_none")]
+    pub context_replacement: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub metadata: Option<IndexMap<String, serde_json::Value>>,
     pub time: SessionMessageAssistantTime,
@@ -1661,6 +1707,8 @@ pub struct SessionMessageAssistant {
     pub cost: Option<MoneyUSD>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub tokens: Option<TokenUsageInfo>,
+    #[serde(rename = "contextInvalidated", default, skip_serializing_if = "Option::is_none")]
+    pub context_invalidated: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub error: Option<SessionStructuredError>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -1678,6 +1726,8 @@ SessionMessageCompactionRunningReason {
 pub struct SessionMessageCompactionRunning {
     pub r#type: tag::Compaction,
     pub id: SessionMessageID,
+    #[serde(rename = "contextReplacement", default, skip_serializing_if = "Option::is_none")]
+    pub context_replacement: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub metadata: Option<IndexMap<String, serde_json::Value>>,
     pub time: SessionInboxUserTime,
@@ -1690,6 +1740,8 @@ pub struct SessionMessageCompactionRunning {
 pub struct SessionMessageCompactionCompleted {
     pub r#type: tag::Compaction,
     pub id: SessionMessageID,
+    #[serde(rename = "contextReplacement", default, skip_serializing_if = "Option::is_none")]
+    pub context_replacement: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub metadata: Option<IndexMap<String, serde_json::Value>>,
     pub time: SessionInboxUserTime,
@@ -1712,6 +1764,8 @@ pub struct SessionMessageCompactionCompleted {
 pub struct SessionMessageCompactionFailed {
     pub r#type: tag::Compaction,
     pub id: SessionMessageID,
+    #[serde(rename = "contextReplacement", default, skip_serializing_if = "Option::is_none")]
+    pub context_replacement: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub metadata: Option<IndexMap<String, serde_json::Value>>,
     pub time: SessionInboxUserTime,
@@ -1780,6 +1834,16 @@ impl SessionMessageCompaction {
             Self::Completed(value) => value.id.as_str(),
             Self::Failed(value) => value.id.as_str(),
             Self::Unknown(value) => value.get("id").and_then(serde_json::Value::as_str).unwrap_or_default(),
+        }
+    }
+
+    /// The `contextReplacement` field, of the members that have it.
+    pub fn context_replacement(&self) -> Option<&str> {
+        match self {
+            Self::Running(value) => value.context_replacement.as_deref(),
+            Self::Completed(value) => value.context_replacement.as_deref(),
+            Self::Failed(value) => value.context_replacement.as_deref(),
+            Self::Unknown(_) => None,
         }
     }
 
@@ -1856,6 +1920,8 @@ impl SessionMessageCompaction {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct SessionMessageIdle {
     pub id: SessionMessageID,
+    #[serde(rename = "contextReplacement", default, skip_serializing_if = "Option::is_none")]
+    pub context_replacement: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub metadata: Option<IndexMap<String, serde_json::Value>>,
     pub time: SessionInboxUserTime,
@@ -1943,6 +2009,24 @@ impl SessionMessageInfo {
             Self::Compaction(value) => value.id(),
             Self::Idle(value) => value.id.as_str(),
             Self::Unknown(value) => value.get("id").and_then(serde_json::Value::as_str).unwrap_or_default(),
+        }
+    }
+
+    /// The `contextReplacement` field, of the members that have it.
+    pub fn context_replacement(&self) -> Option<&str> {
+        match self {
+            Self::AgentSwitched(value) => value.context_replacement.as_deref(),
+            Self::ModelSwitched(value) => value.context_replacement.as_deref(),
+            Self::LocationSwitched(value) => value.context_replacement.as_deref(),
+            Self::User(value) => value.context_replacement.as_deref(),
+            Self::Synthetic(value) => value.context_replacement.as_deref(),
+            Self::System(value) => value.context_replacement.as_deref(),
+            Self::Skill(value) => value.context_replacement.as_deref(),
+            Self::Shell(value) => value.context_replacement.as_deref(),
+            Self::Assistant(value) => value.context_replacement.as_deref(),
+            Self::Compaction(value) => value.context_replacement(),
+            Self::Idle(value) => value.context_replacement.as_deref(),
+            Self::Unknown(_) => None,
         }
     }
 
@@ -3686,6 +3770,36 @@ pub struct SessionUnarchived {
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+pub struct SessionContextTrimmedDataTargetsItem {
+    #[serde(rename = "messageID")]
+    pub message_id: SessionMessageID,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub parts: Option<Vec<i64>>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+pub struct SessionContextTrimmedData {
+    #[serde(rename = "sessionID")]
+    pub session_id: SessionID,
+    pub targets: Vec<SessionContextTrimmedDataTargetsItem>,
+    pub note: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+pub struct SessionContextTrimmed {
+    pub id: EventID,
+    #[serde(serialize_with = "crate::ser::number")]
+    pub created: f64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub metadata: Option<IndexMap<String, serde_json::Value>>,
+    pub r#type: tag::SessionContextTrimmed,
+    pub durable: SessionCreatedDurable,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub location: Option<LocationRef>,
+    pub data: SessionContextTrimmedData,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
 pub struct SessionDeletedDurable {
     #[serde(rename = "aggregateID")]
     pub aggregate_id: String,
@@ -4690,6 +4804,7 @@ SessionUsageRecordedDataSource {
     Title => "title",
     Compaction => "compaction",
     Generate => "generate",
+    Trimming => "trimming",
 }
 }
 
@@ -4813,6 +4928,7 @@ pub enum SessionEventDurable {
     SessionViewed(SessionViewed),
     SessionArchived(SessionArchived),
     SessionUnarchived(SessionUnarchived),
+    SessionContextTrimmed(SessionContextTrimmed),
     SessionDeleted(SessionDeleted),
     SessionForked(SessionForked),
     SessionInboxDelivered(SessionInboxDelivered),
@@ -4875,6 +4991,7 @@ impl SessionEventDurable {
             Some("session.viewed") => raw.variant().map(Self::SessionViewed),
             Some("session.archived") => raw.variant().map(Self::SessionArchived),
             Some("session.unarchived") => raw.variant().map(Self::SessionUnarchived),
+            Some("session.context.trimmed") => raw.variant().map(Self::SessionContextTrimmed),
             Some("session.deleted") => raw.variant().map(Self::SessionDeleted),
             Some("session.forked") => raw.variant().map(Self::SessionForked),
             Some("session.inbox.delivered") => raw.variant().map(Self::SessionInboxDelivered),
@@ -4933,6 +5050,7 @@ impl SessionEventDurable {
             Self::SessionViewed(value) => value.r#type.as_str(),
             Self::SessionArchived(value) => value.r#type.as_str(),
             Self::SessionUnarchived(value) => value.r#type.as_str(),
+            Self::SessionContextTrimmed(value) => value.r#type.as_str(),
             Self::SessionDeleted(value) => value.r#type.as_str(),
             Self::SessionForked(value) => value.r#type.as_str(),
             Self::SessionInboxDelivered(value) => value.r#type.as_str(),
@@ -4989,6 +5107,7 @@ impl SessionEventDurable {
             Self::SessionViewed(value) => value.id.as_str(),
             Self::SessionArchived(value) => value.id.as_str(),
             Self::SessionUnarchived(value) => value.id.as_str(),
+            Self::SessionContextTrimmed(value) => value.id.as_str(),
             Self::SessionDeleted(value) => value.id.as_str(),
             Self::SessionForked(value) => value.id.as_str(),
             Self::SessionInboxDelivered(value) => value.id.as_str(),
@@ -5045,6 +5164,7 @@ impl SessionEventDurable {
             Self::SessionViewed(value) => value.created,
             Self::SessionArchived(value) => value.created,
             Self::SessionUnarchived(value) => value.created,
+            Self::SessionContextTrimmed(value) => value.created,
             Self::SessionDeleted(value) => value.created,
             Self::SessionForked(value) => value.created,
             Self::SessionInboxDelivered(value) => value.created,
@@ -5101,6 +5221,7 @@ impl SessionEventDurable {
             Self::SessionViewed(value) => value.metadata.as_ref(),
             Self::SessionArchived(value) => value.metadata.as_ref(),
             Self::SessionUnarchived(value) => value.metadata.as_ref(),
+            Self::SessionContextTrimmed(value) => value.metadata.as_ref(),
             Self::SessionDeleted(value) => value.metadata.as_ref(),
             Self::SessionForked(value) => value.metadata.as_ref(),
             Self::SessionInboxDelivered(value) => value.metadata.as_ref(),
@@ -5157,6 +5278,7 @@ impl SessionEventDurable {
             Self::SessionViewed(value) => value.durable.aggregate_id.as_str(),
             Self::SessionArchived(value) => value.durable.aggregate_id.as_str(),
             Self::SessionUnarchived(value) => value.durable.aggregate_id.as_str(),
+            Self::SessionContextTrimmed(value) => value.durable.aggregate_id.as_str(),
             Self::SessionDeleted(value) => value.durable.aggregate_id.as_str(),
             Self::SessionForked(value) => value.durable.aggregate_id.as_str(),
             Self::SessionInboxDelivered(value) => value.durable.aggregate_id.as_str(),
@@ -5215,6 +5337,7 @@ impl SessionEventDurable {
             Self::SessionViewed(value) => value.durable.seq,
             Self::SessionArchived(value) => value.durable.seq,
             Self::SessionUnarchived(value) => value.durable.seq,
+            Self::SessionContextTrimmed(value) => value.durable.seq,
             Self::SessionDeleted(value) => value.durable.seq,
             Self::SessionForked(value) => value.durable.seq,
             Self::SessionInboxDelivered(value) => value.durable.seq,
@@ -5273,6 +5396,7 @@ impl SessionEventDurable {
             Self::SessionViewed(value) => value.durable.version,
             Self::SessionArchived(value) => value.durable.version,
             Self::SessionUnarchived(value) => value.durable.version,
+            Self::SessionContextTrimmed(value) => value.durable.version,
             Self::SessionDeleted(value) => value.durable.version,
             Self::SessionForked(value) => value.durable.version,
             Self::SessionInboxDelivered(value) => value.durable.version,
@@ -5331,6 +5455,7 @@ impl SessionEventDurable {
             Self::SessionViewed(value) => value.location.as_ref(),
             Self::SessionArchived(value) => value.location.as_ref(),
             Self::SessionUnarchived(value) => value.location.as_ref(),
+            Self::SessionContextTrimmed(value) => value.location.as_ref(),
             Self::SessionDeleted(value) => value.location.as_ref(),
             Self::SessionForked(value) => value.location.as_ref(),
             Self::SessionInboxDelivered(value) => value.location.as_ref(),
@@ -5387,6 +5512,7 @@ impl SessionEventDurable {
             Self::SessionViewed(value) => value.data.session_id.as_str(),
             Self::SessionArchived(value) => value.data.session_id.as_str(),
             Self::SessionUnarchived(value) => value.data.session_id.as_str(),
+            Self::SessionContextTrimmed(value) => value.data.session_id.as_str(),
             Self::SessionDeleted(value) => value.data.session_id.as_str(),
             Self::SessionForked(value) => value.data.session_id.as_str(),
             Self::SessionInboxDelivered(value) => value.data.session_id.as_str(),
@@ -5471,6 +5597,7 @@ impl SessionLogItem {
             | Some("session.viewed")
             | Some("session.archived")
             | Some("session.unarchived")
+            | Some("session.context.trimmed")
             | Some("session.deleted")
             | Some("session.forked")
             | Some("session.inbox.delivered")
@@ -10072,6 +10199,7 @@ pub enum V2Event {
     SessionViewed(SessionViewed),
     SessionArchived(SessionArchived),
     SessionUnarchived(SessionUnarchived),
+    SessionContextTrimmed(SessionContextTrimmed),
     SessionUsageUpdated(SessionUsageUpdated),
     SessionDeleted(SessionDeleted),
     SessionForked(SessionForked),
@@ -10192,6 +10320,7 @@ impl V2Event {
             Some("session.viewed") => raw.variant().map(Self::SessionViewed),
             Some("session.archived") => raw.variant().map(Self::SessionArchived),
             Some("session.unarchived") => raw.variant().map(Self::SessionUnarchived),
+            Some("session.context.trimmed") => raw.variant().map(Self::SessionContextTrimmed),
             Some("session.usage.updated") => raw.variant().map(Self::SessionUsageUpdated),
             Some("session.deleted") => raw.variant().map(Self::SessionDeleted),
             Some("session.forked") => raw.variant().map(Self::SessionForked),
@@ -10308,6 +10437,7 @@ impl V2Event {
             Self::SessionViewed(value) => value.r#type.as_str(),
             Self::SessionArchived(value) => value.r#type.as_str(),
             Self::SessionUnarchived(value) => value.r#type.as_str(),
+            Self::SessionContextTrimmed(value) => value.r#type.as_str(),
             Self::SessionUsageUpdated(value) => value.r#type.as_str(),
             Self::SessionDeleted(value) => value.r#type.as_str(),
             Self::SessionForked(value) => value.r#type.as_str(),
@@ -10422,6 +10552,7 @@ impl V2Event {
             Self::SessionViewed(value) => value.id.as_str(),
             Self::SessionArchived(value) => value.id.as_str(),
             Self::SessionUnarchived(value) => value.id.as_str(),
+            Self::SessionContextTrimmed(value) => value.id.as_str(),
             Self::SessionUsageUpdated(value) => value.id.as_str(),
             Self::SessionDeleted(value) => value.id.as_str(),
             Self::SessionForked(value) => value.id.as_str(),
@@ -10536,6 +10667,7 @@ impl V2Event {
             Self::SessionViewed(value) => Some(value.created),
             Self::SessionArchived(value) => Some(value.created),
             Self::SessionUnarchived(value) => Some(value.created),
+            Self::SessionContextTrimmed(value) => Some(value.created),
             Self::SessionUsageUpdated(value) => Some(value.created),
             Self::SessionDeleted(value) => Some(value.created),
             Self::SessionForked(value) => Some(value.created),
@@ -10649,6 +10781,7 @@ impl V2Event {
             Self::SessionViewed(value) => value.metadata.as_ref(),
             Self::SessionArchived(value) => value.metadata.as_ref(),
             Self::SessionUnarchived(value) => value.metadata.as_ref(),
+            Self::SessionContextTrimmed(value) => value.metadata.as_ref(),
             Self::SessionUsageUpdated(value) => value.metadata.as_ref(),
             Self::SessionDeleted(value) => value.metadata.as_ref(),
             Self::SessionForked(value) => value.metadata.as_ref(),
@@ -10755,6 +10888,7 @@ impl V2Event {
             Self::SessionViewed(value) => Some(value.durable.aggregate_id.as_str()),
             Self::SessionArchived(value) => Some(value.durable.aggregate_id.as_str()),
             Self::SessionUnarchived(value) => Some(value.durable.aggregate_id.as_str()),
+            Self::SessionContextTrimmed(value) => Some(value.durable.aggregate_id.as_str()),
             Self::SessionDeleted(value) => Some(value.durable.aggregate_id.as_str()),
             Self::SessionForked(value) => Some(value.durable.aggregate_id.as_str()),
             Self::SessionInboxDelivered(value) => Some(value.durable.aggregate_id.as_str()),
@@ -10869,6 +11003,7 @@ impl V2Event {
             Self::SessionViewed(value) => Some(value.durable.seq),
             Self::SessionArchived(value) => Some(value.durable.seq),
             Self::SessionUnarchived(value) => Some(value.durable.seq),
+            Self::SessionContextTrimmed(value) => Some(value.durable.seq),
             Self::SessionDeleted(value) => Some(value.durable.seq),
             Self::SessionForked(value) => Some(value.durable.seq),
             Self::SessionInboxDelivered(value) => Some(value.durable.seq),
@@ -10983,6 +11118,7 @@ impl V2Event {
             Self::SessionViewed(value) => Some(value.durable.version),
             Self::SessionArchived(value) => Some(value.durable.version),
             Self::SessionUnarchived(value) => Some(value.durable.version),
+            Self::SessionContextTrimmed(value) => Some(value.durable.version),
             Self::SessionDeleted(value) => Some(value.durable.version),
             Self::SessionForked(value) => Some(value.durable.version),
             Self::SessionInboxDelivered(value) => Some(value.durable.version),
@@ -11107,6 +11243,7 @@ pub enum EventKind {
     SessionViewed,
     SessionArchived,
     SessionUnarchived,
+    SessionContextTrimmed,
     SessionUsageUpdated,
     SessionDeleted,
     SessionForked,
@@ -11201,7 +11338,7 @@ pub enum EventKind {
 
 impl EventKind {
     /// How many kinds there are, `Unknown` included.
-    pub const COUNT: usize = 108;
+    pub const COUNT: usize = 109;
 
     /// The kind an event whose `type` is `tag` decodes to.
     pub fn from_tag(tag: &str) -> Self {
@@ -11224,6 +11361,7 @@ impl EventKind {
             "session.viewed" => Self::SessionViewed,
             "session.archived" => Self::SessionArchived,
             "session.unarchived" => Self::SessionUnarchived,
+            "session.context.trimmed" => Self::SessionContextTrimmed,
             "session.usage.updated" => Self::SessionUsageUpdated,
             "session.deleted" => Self::SessionDeleted,
             "session.forked" => Self::SessionForked,
@@ -11345,6 +11483,7 @@ impl V2Event {
             Self::SessionViewed(_) => EventKind::SessionViewed,
             Self::SessionArchived(_) => EventKind::SessionArchived,
             Self::SessionUnarchived(_) => EventKind::SessionUnarchived,
+            Self::SessionContextTrimmed(_) => EventKind::SessionContextTrimmed,
             Self::SessionUsageUpdated(_) => EventKind::SessionUsageUpdated,
             Self::SessionDeleted(_) => EventKind::SessionDeleted,
             Self::SessionForked(_) => EventKind::SessionForked,
@@ -14051,6 +14190,12 @@ pub struct ConfigEntryDocumentInfoCompaction {
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+pub struct ConfigEntryDocumentInfoTrimming {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub model: Option<ConfigEntryDocumentInfoModel>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
 pub struct ConfigEntryDocumentInfoCommandsValue {
     pub template: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -14540,17 +14685,11 @@ impl ConfigEntryDocumentInfoIdentitiesValue {
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
-pub struct ConfigEntryDocumentInfoExperimentalVideoGenerateObject {
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub model: Option<ConfigEntryDocumentInfoModel>,
-}
-
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(untagged)]
 pub enum ConfigEntryDocumentInfoExperimentalVideoGenerate {
     Bool(bool),
-    Object(ConfigEntryDocumentInfoExperimentalVideoGenerateObject),
+    Object(ConfigEntryDocumentInfoTrimming),
     /// A shape this client does not know, kept as it arrived.
     Unknown(serde_json::Value),
 }
@@ -14743,6 +14882,8 @@ pub struct ConfigEntryDocumentInfo {
     pub mcp: Option<ConfigEntryDocumentInfoMcp>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub compaction: Option<ConfigEntryDocumentInfoCompaction>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub trimming: Option<ConfigEntryDocumentInfoTrimming>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub skills: Option<Vec<String>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -15686,8 +15827,8 @@ pub mod tag {
         SessionAgentSelected = "session.agent.selected", SessionArchived = "session.archived",
         SessionCompactionDelta = "session.compaction.delta", SessionCompactionEnded = "session.compaction.ended",
         SessionCompactionFailed = "session.compaction.failed", SessionCompactionStarted = "session.compaction.started",
-        SessionCreated = "session.created", SessionDeleted = "session.deleted",
-        SessionExecutionFailed = "session.execution.failed",
+        SessionContextTrimmed = "session.context.trimmed", SessionCreated = "session.created",
+        SessionDeleted = "session.deleted", SessionExecutionFailed = "session.execution.failed",
         SessionExecutionInterrupted = "session.execution.interrupted",
         SessionExecutionStarted = "session.execution.started",
         SessionExecutionSucceeded = "session.execution.succeeded", SessionForked = "session.forked",

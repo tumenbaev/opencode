@@ -493,6 +493,12 @@ const Group = HttpApiGroup.make("mock")
     }),
   )
   .add(
+    HttpApiEndpoint.post("sessionTrim", "/api/session/:sessionID/trim", {
+      params: SessionParams,
+      success: Json,
+    }),
+  )
+  .add(
     HttpApiEndpoint.post("sessionFork", "/api/session/:sessionID/fork", {
       params: SessionParams,
       payload: JsonPayload,

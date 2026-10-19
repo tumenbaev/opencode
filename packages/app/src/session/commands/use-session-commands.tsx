@@ -1,8 +1,10 @@
 import { createEffect, createMemo, createSignal, createUniqueId, on, onCleanup, type JSX } from "solid-js"
 import { createEventListener } from "@solid-primitives/event-listener"
+import { Match } from "effect"
 import { useCommand, type CommandOption } from "@/shell/commands/command"
 import { adjacentTabKey } from "@/shell/titlebar/tab-order"
 import { useDialog } from "@opencode/ui/context/dialog"
+import { toaster } from "@opencode/ui/toast"
 import { previewSelectedLines } from "@opencode/session-ui/pierre/selection-bridge"
 import { useFile, selectionFromLines, type FileSelection } from "@/workspaces/files/model"
 import { useLanguage } from "@/runtime/i18n/language"
@@ -26,6 +28,7 @@ import {
   createCloseTabGuardState,
   createSessionCommandsState,
   selectCloseTabSwallowed,
+  selectTrimAttempt,
   transitionCloseTabGuard,
   transitionSessionCommands,
   type CloseTabGuardEvent,
@@ -237,6 +240,26 @@ export const useSessionCommands = (actions: SessionCommandContext) => {
   const permissionsCommand = withCategory(language.t("command.category.permissions"))
 
   const [commandsState, setCommandsState] = createSignal(createSessionCommandsState())
+  const trimController = new AbortController()
+  const trimAttempt = createMemo(() => selectTrimAttempt(commandsState(), actions.session.identity.params.id))
+  createEffect(() => {
+    if (trimAttempt() === undefined) return
+
+    // Don't flash progress for fast no-ops. Only show it while viewing the session being trimmed.
+    let toast: number | undefined
+
+    const timer = setTimeout(() => {
+      toast = showToast({ variant: "loading", title: language.t("toast.session.trim.progress"), persistent: true })
+    }, 150)
+
+    onCleanup(() => {
+      clearTimeout(timer)
+
+      if (toast !== undefined) toaster.dismiss(toast)
+    })
+  })
+  onCleanup(() => trimController.abort())
+
   const jumpDialog = createUniqueId()
   onCleanup(() => dialog.close(jumpDialog))
   // Renders each dialog once its chunk has loaded.
@@ -261,6 +284,48 @@ export const useSessionCommands = (actions: SessionCommandContext) => {
       )
 
       return
+    }
+
+    if (effect.type === "trim.run") {
+      const { attempt, sessionID } = effect
+      void Promise.try(() =>
+        serverSDK.api.session.trim(
+          { sessionID },
+          { signal: AbortSignal.any([trimController.signal, AbortSignal.timeout(300_000)]) },
+        ),
+      ).then(
+        (result) => dispatchCommands({ type: "trim.finished", sessionID, attempt, result }),
+        (cause: unknown) => dispatchCommands({ type: "trim.failed", sessionID, attempt, cause }),
+      )
+
+      return
+    }
+
+    if (effect.type === "toast.trim" || effect.type === "toast.trim-failed") {
+      if (effect.sessionID !== actions.session.identity.params.id) return
+
+      if (effect.type === "toast.trim-failed")
+        return showToast({
+          variant: "error",
+          title: language.t("toast.session.trim.failed"),
+          description: formatServerError(effect.cause, language.t, language.t("common.requestFailed")),
+        })
+
+      const result = effect.result
+      const numbers = new Intl.NumberFormat(language.intl())
+
+      return showToast({
+        variant: result.status === "completed" ? "success" : "default",
+        title: Match.value(result.status).pipe(
+          Match.when("completed", () => language.t("toast.session.trim.completed")),
+          Match.when("stale", () => language.t("toast.session.trim.stale")),
+          Match.orElse(() => language.t("toast.session.trim.unchanged")),
+        ),
+        description: language.plural("toast.session.trim.stats", result.groups, {
+          before: numbers.format(result.beforeTokens),
+          after: numbers.format(result.afterTokens),
+        }),
+      })
     }
 
     if (effect.type === "dialog.load") {
@@ -531,6 +596,14 @@ export const useSessionCommands = (actions: SessionCommandContext) => {
     if (sessionID) dispatchCommands({ type: "compact.requested", sessionID })
   }
 
+  const trim = () => {
+    const sessionID = actions.session.identity.params.id
+
+    if (!sessionID || data.session.status(sessionID) === "running") return
+
+    dispatchCommands({ type: "trim.requested", sessionID })
+  }
+
   const fork = () => {
     if (actions.session.identity.params.id) openDialog("fork")
   }
@@ -573,6 +646,14 @@ export const useSessionCommands = (actions: SessionCommandContext) => {
       slash: "compact",
       disabled: !actions.session.identity.params.id || !hasMessages(),
       onSelect: compact,
+    }),
+    sessionCommand({
+      id: "session.trim",
+      title: language.t("command.session.trim"),
+      description: language.t("command.session.trim.description"),
+      slash: "trim",
+      disabled: !actions.session.identity.params.id || !hasMessages(),
+      onSelect: trim,
     }),
     sessionCommand({
       id: "session.background",

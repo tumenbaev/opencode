@@ -35,6 +35,7 @@ import { mediaExperiment } from "../media/experiment"
 import { sameTurnMedia, turnGalleryMedia } from "../media/turn-media"
 import { createTurnShownMediaCache, TurnShownMediaProvider } from "../media/turn-shown"
 import { TimelineSeparator } from "../components/timeline-separator"
+import { Markdown } from "../components/markdown"
 import {
   SessionAssistantContent,
   SessionContextToolGroup,
@@ -854,7 +855,11 @@ export function createSessionTimelineRowRenderer(input: {
 
   function Notice(props: { messageID: string; grouped?: boolean }) {
     const inset = () => (props.grouped ? "" : padding())
-    const message = createMemo(() => input.projection.messageByID().get(props.messageID))
+    const replacement = createMemo(() => input.projection.messageByID().get(props.messageID)?.contextReplacement)
+
+    const message = createMemo(() =>
+      replacement() === undefined ? input.projection.messageByID().get(props.messageID) : undefined,
+    )
 
     const compaction = createMemo(() => {
       const value = message()
@@ -976,6 +981,13 @@ export function createSessionTimelineRowRenderer(input: {
 
     return (
       <>
+        <Show when={replacement()}>
+          {(text) => (
+            <div data-slot="session-turn-message-container" class={`w-full ${inset()}`}>
+              <Markdown text={text()} />
+            </div>
+          )}
+        </Show>
         <Show when={compaction()}>
           {(message) => (
             <div data-slot="session-turn-message-container" class={`w-full ${inset()}`}>

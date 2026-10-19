@@ -347,6 +347,10 @@ function toLLMMessage(
   paths?: AttachmentPaths,
   credentialID?: Credential.ID,
 ): Message[] {
+  if (message.contextReplacement !== undefined)
+    return message.contextReplacement === ""
+      ? []
+      : [Message.make({ id: message.id, role: "assistant", content: message.contextReplacement })]
   switch (message.type) {
     case "agent-switched":
     case "idle":

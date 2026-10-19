@@ -5,6 +5,7 @@ import {
   createCloseTabGuardState,
   createSessionCommandsState,
   selectCloseTabSwallowed,
+  selectTrimAttempt,
   transitionCloseTabGuard,
   transitionSessionCommands,
   type CloseTabGuardEvent,
@@ -63,16 +64,57 @@ describe("transitionSessionCommands", () => {
     expect(late?.effects).toEqual([])
   })
 
+  test("/trim runs once per session and a busy result silently allows a retry", () => {
+    const result = { status: "busy", beforeTokens: 0, afterTokens: 0, groups: 0 } as const
+
+    const [first, repeat, other, busy, retry, late] = replay([
+      { type: "trim.requested", sessionID: "ses_1" },
+      { type: "trim.requested", sessionID: "ses_1" },
+      { type: "trim.requested", sessionID: "ses_2" },
+      { type: "trim.finished", sessionID: "ses_1", attempt: 1, result },
+      { type: "trim.requested", sessionID: "ses_1" },
+      { type: "trim.failed", sessionID: "ses_1", attempt: 1, cause: "late" },
+    ])
+
+    expect(first?.effects).toEqual([{ type: "trim.run", sessionID: "ses_1", attempt: 1 }])
+    expect(repeat?.effects).toEqual([])
+    expect(other?.effects).toEqual([{ type: "trim.run", sessionID: "ses_2", attempt: 2 }])
+    expect(busy?.effects).toEqual([])
+    expect(selectTrimAttempt(busy!.state, "ses_2")).toBe(2)
+    expect(retry?.effects).toEqual([{ type: "trim.run", sessionID: "ses_1", attempt: 3 }])
+    expect(late?.state).toBe(retry!.state)
+    expect(late?.effects).toEqual([])
+  })
+
+  test("/trim reports partial progress on stale history and clears progress after a timeout", () => {
+    const sessionID = "ses_1"
+    const result = { status: "stale", beforeTokens: 12000, afterTokens: 7500, groups: 1 } as const
+
+    const [, stale, , failed] = replay([
+      { type: "trim.requested", sessionID },
+      { type: "trim.finished", sessionID, attempt: 1, result },
+      { type: "trim.requested", sessionID },
+      { type: "trim.failed", sessionID, attempt: 2, cause: "timeout" },
+    ])
+
+    expect(stale?.effects).toEqual([{ type: "toast.trim", sessionID, result }])
+    expect(failed?.effects).toEqual([{ type: "toast.trim-failed", sessionID, cause: "timeout" }])
+    expect(selectTrimAttempt(failed!.state, sessionID)).toBeUndefined()
+  })
+
   test("leaving the session screen silences late results", () => {
-    const [, disposed, lateCompact] = replay([
+    const [, , disposed, lateCompact, lateTrim] = replay([
       { type: "compact.requested", sessionID: "ses_1" },
+      { type: "trim.requested", sessionID: "ses_2" },
       { type: "disposed" },
       { type: "compact.failed", attempt: 1, sessionID: "ses_1", cause: "late" },
+      { type: "trim.failed", attempt: 2, sessionID: "ses_2", cause: "aborted" },
     ])
 
     expect(disposed?.state).toEqual({ status: "disposed" })
     expect(lateCompact?.state).toBe(disposed!.state)
     expect(lateCompact?.effects).toEqual([])
+    expect(lateTrim?.effects).toEqual([])
   })
 
   test.each<SessionDialogKind>(["fork", "palette", "mcp"])(
