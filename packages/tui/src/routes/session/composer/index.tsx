@@ -26,6 +26,9 @@ export function Composer(props: ComposerProps) {
   const tabList = tabs.list
   const activeTab = createMemo(() => tabList().find((t) => t.id === tabs.active()))
   const footerHints = createMemo(() => activeTab()?.hints?.() ?? [])
+  const subagents = () => tabs.active() === "subagents"
+  // Keep the switcher available when it exposes the jobs or embedded terminals UI.
+  const showHeader = () => !subagents() || tabList().some((tab) => tab.id === "jobs" || tab.id === "terminals")
 
   function close() {
     props.onClose?.()
@@ -79,15 +82,8 @@ export function Composer(props: ComposerProps) {
           paddingBottom={1}
         >
           <box gap={1}>
-            <box flexDirection="row" justifyContent="space-between" paddingLeft={1}>
-              <Show
-                when={tabList().length > 1}
-                fallback={
-                  <text fg={theme.text.base} attributes={TextAttributes.BOLD}>
-                    {tabList()[0]?.label ?? ""}
-                  </text>
-                }
-              >
+            <Show when={showHeader()}>
+              <box flexDirection="row" justifyContent="space-between" paddingLeft={1}>
                 <box flexDirection="row" gap={2}>
                   <For each={tabList()}>
                     {(t) => {
@@ -104,37 +100,39 @@ export function Composer(props: ComposerProps) {
                     }}
                   </For>
                 </box>
-              </Show>
-              <text fg={theme.text.muted} onMouseUp={close}>
-                esc
-              </text>
-            </box>
+                <text fg={theme.text.muted} onMouseUp={close}>
+                  esc
+                </text>
+              </box>
+            </Show>
             <SubagentsTab sessionID={props.sessionID} />
             <ShellTab sessionID={props.sessionID} />
             <JobsTab sessionID={props.sessionID} />
             <Show when={props.terminals}>
               <TerminalsTab sessionID={props.sessionID} visibleTerminalID={props.visibleTerminalID} />
             </Show>
-            <box flexDirection="row" gap={2} paddingLeft={1} flexShrink={0}>
-              <For each={footerHints()}>
-                {(hint) => (
+            <Show when={!subagents()}>
+              <box flexDirection="row" gap={2} paddingLeft={1} flexShrink={0}>
+                <For each={footerHints()}>
+                  {(hint) => (
+                    <text>
+                      <span style={{ fg: theme.text.base }}>
+                        <b>{hint.label}</b>{" "}
+                      </span>
+                      <span style={{ fg: theme.text.muted }}>{hint.shortcut}</span>
+                    </text>
+                  )}
+                </For>
+                <Show when={tabList().length > 1}>
                   <text>
                     <span style={{ fg: theme.text.base }}>
-                      <b>{hint.label}</b>{" "}
+                      <b>tabs</b>{" "}
                     </span>
-                    <span style={{ fg: theme.text.muted }}>{hint.shortcut}</span>
+                    <span style={{ fg: theme.text.muted }}>←/→</span>
                   </text>
-                )}
-              </For>
-              <Show when={tabList().length > 1}>
-                <text>
-                  <span style={{ fg: theme.text.base }}>
-                    <b>tabs</b>{" "}
-                  </span>
-                  <span style={{ fg: theme.text.muted }}>←/→</span>
-                </text>
-              </Show>
-            </box>
+                </Show>
+              </box>
+            </Show>
           </box>
         </box>
       </box>
