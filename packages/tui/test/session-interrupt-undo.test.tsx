@@ -34,7 +34,7 @@ async function interrupt(input: { content: unknown[]; draft?: string }) {
   const app = await createAppFixture({
     width: 100,
     height: 30,
-    config: { animations: false, tabs: { enabled: false } },
+    config: { animations: true, tabs: { enabled: false } },
     args: { sessionID: session.id },
     fetch: async (url, request) => {
       if (url.pathname === "/api/session") return json({ data: [session], cursor: {} })
@@ -63,7 +63,7 @@ async function interrupt(input: { content: unknown[]; draft?: string }) {
       return response
     },
   })
-  await waitForHighlightedFrame(app, (frame) => frame.includes(ask.text) && frame.includes("interrupt"))
+  await waitForHighlightedFrame(app, (frame) => frame.includes(ask.text) && frame.includes("■"))
   if (input.draft) await app.mockInput.typeText(input.draft)
   app.mockInput.pressEscape()
   await app.waitForFrame((frame) => frame.includes("again to interrupt"))
