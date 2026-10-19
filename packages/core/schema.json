@@ -1,8 +1,8 @@
 {
   "version": "7",
   "dialect": "sqlite",
-  "id": "3fcebf04-5dcd-46fb-806e-30a1ea45c6a4",
-  "prevIds": ["fa2b5922-2420-455d-9238-8bcf52b11b2a"],
+  "id": "80b5e06a-85fe-4c16-b0e3-ba196868a59e",
+  "prevIds": ["3fcebf04-5dcd-46fb-806e-30a1ea45c6a4"],
   "ddl": [
     {
       "name": "account_state",
@@ -2299,6 +2299,16 @@
       "default": null,
       "generated": null,
       "name": "metadata",
+      "entityType": "columns",
+      "table": "session_v2"
+    },
+    {
+      "type": "integer",
+      "notNull": true,
+      "autoincrement": false,
+      "default": "false",
+      "generated": null,
+      "name": "context_budget_reached",
       "entityType": "columns",
       "table": "session_v2"
     },
