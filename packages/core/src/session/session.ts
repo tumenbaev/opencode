@@ -314,10 +314,7 @@ export const make = Effect.fn("Session.make")(function* () {
     const session = yield* get(sessionID)
     const result = yield* execution.maintenance(
       sessionID,
-      SessionTrimming.Service.use((trimming) => trimming.run(sessionID)).pipe(
-        instances.provide(session),
-        Effect.orDie,
-      ),
+      SessionTrimming.Service.use((trimming) => trimming.run(sessionID)).pipe(instances.provide(session), Effect.orDie),
     )
     return Option.getOrElse(
       result,
@@ -378,6 +375,7 @@ export const make = Effect.fn("Session.make")(function* () {
   const revert = { stage, clear, commit }
   const operations = {
     get,
+    contextBudgetReached: store.contextBudgetReached,
     message,
     view,
     rename,
@@ -405,6 +403,7 @@ export const make = Effect.fn("Session.make")(function* () {
 
   const forSession = (sessionID: SessionSchema.ID) => {
     const get = operations.get.bind(undefined, sessionID)
+    const contextBudgetReached = operations.contextBudgetReached.bind(undefined, sessionID)
     const message = operations.message.bind(undefined, sessionID)
     const view = operations.view.bind(undefined, sessionID)
     const rename = operations.rename.bind(undefined, sessionID)
@@ -435,6 +434,7 @@ export const make = Effect.fn("Session.make")(function* () {
     return {
       id: sessionID,
       get,
+      contextBudgetReached,
       message,
       view,
       rename,

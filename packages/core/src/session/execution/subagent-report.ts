@@ -23,7 +23,7 @@ export type Period = {
 }
 
 export type Deps = {
-  readonly store: Pick<SessionStore.Interface, "get" | "turnFinalAssistantsAfter" | "release">
+  readonly store: Pick<SessionStore.Interface, "get" | "turnFinalAssistantsAfter" | "release" | "contextBudgetReached">
   readonly jobs: Job.Interface
   readonly inbox: Inbox
   /** Starts the parent's drain if its doorbell rings; the report's admission already rang it. */
@@ -307,6 +307,9 @@ export const make = (deps: Deps) => {
         if (jobState.mode === "background") yield* deps.jobs.completeBackground(jobState.notificationID)
         return
       }
+      const body = (yield* deps.store.contextBudgetReached(child.id))
+        ? `${resolved.body}\n\n${SubagentCompletion.CONTEXT_BUDGET_NOTICE}`
+        : resolved.body
       const recovery =
         jobState.mode === "background"
           ? jobState.recovery
@@ -317,7 +320,7 @@ export const make = (deps: Deps) => {
               agent: child.agent ?? "subagent",
               description: child.title ?? "Subagent",
             }
-      const report = buildReport(jobState, recovery, resolved)
+      const report = buildReport(jobState, recovery, { ...resolved, body })
       yield* deps.jobs.recordSubagentReport(report)
       held.delete(sessionID)
       yield* deliverReport(report, options.poke === undefined ? undefined : { poke: options.poke })
@@ -543,13 +546,15 @@ export const make = (deps: Deps) => {
         yield* Effect.logInfo("Holding subagent report for blocking work", {
           sessionID,
           blockers: blocking.length,
-          summary: blocking.slice(0, 5).map((item) =>
-            item.kind === "job"
-              ? `job:${item.recovery.kind}:${item.id}`
-              : item.kind === "inbox"
-                ? `inbox:${item.itemType}:${item.sessionID}`
-                : `active:${item.sessionID}`,
-          ),
+          summary: blocking
+            .slice(0, 5)
+            .map((item) =>
+              item.kind === "job"
+                ? `job:${item.recovery.kind}:${item.id}`
+                : item.kind === "inbox"
+                  ? `inbox:${item.itemType}:${item.sessionID}`
+                  : `active:${item.sessionID}`,
+            ),
         })
         return {
           mode: liveJob ? ("background" as const) : ("none" as const),
@@ -597,6 +602,9 @@ export const make = (deps: Deps) => {
         }
         const resolved = yield* resolveBody(sessionID, outcome, cursor, jobState.mode, wasHeld)
         if (!resolved) return
+        const body = (yield* deps.store.contextBudgetReached(child.id))
+          ? `${resolved.body}\n\n${SubagentCompletion.CONTEXT_BUDGET_NOTICE}`
+          : resolved.body
         const recovery =
           jobState.mode === "background"
             ? jobState.recovery
@@ -607,7 +615,7 @@ export const make = (deps: Deps) => {
                 agent: child.agent ?? "subagent",
                 description: child.title ?? "Subagent",
               }
-        const report = buildReport(jobState, recovery, resolved)
+        const report = buildReport(jobState, recovery, { ...resolved, body })
         yield* deps.jobs.recordSubagentReport(report)
         box.postCommit = { type: "deliver", report }
       })
