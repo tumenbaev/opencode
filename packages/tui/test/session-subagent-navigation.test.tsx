@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test"
 import { TextareaRenderable } from "@opentui/core"
 import { createAppFixture } from "./fixture/app"
+import { waitForHighlightedFrame } from "./fixture/frame"
 import { session } from "./fixture/local"
 import { directory, json } from "./fixture/tui-client"
 
@@ -41,7 +42,44 @@ test("Down moves through a multi-line prompt before opening the subagent picker 
   expect(prompt.cursorOffset).toBe("first line\nsecond line\n".length)
 
   setup.mockInput.pressArrow("down")
-  await setup.waitForFrame((frame) => setup.renderer.currentFocusedEditor !== prompt && frame.includes("Subagents"))
+  await setup.waitForFrame((frame) => setup.renderer.currentFocusedEditor !== prompt && frame.includes("No subagents"))
+})
+
+test("Down opens the first child even after it has finished", async () => {
+  const parent = { ...session("ses_child_picker_parent"), cost: 1 }
+  const child = { ...session("ses_child_picker_child"), parentID: parent.id, title: "Finished child" }
+  await using setup = await createAppFixture({
+    width: 80,
+    height: 24,
+    args: { sessionID: parent.id },
+    config: {
+      animations: false,
+      tabs: { mode: "off" },
+      keybinds: { "prompt.history.next": "none" },
+    },
+    fetch: (url) => {
+      if (url.pathname === "/api/session") {
+        const parentID = url.searchParams.get("parentID")
+        return json({ data: parentID === parent.id ? [child] : parentID ? [] : [parent], cursor: {} })
+      }
+      if (url.pathname === `/api/session/${parent.id}`) return json({ data: parent })
+      if (url.pathname === `/api/session/${child.id}`) return json({ data: child })
+      if (url.pathname === `/api/session/${parent.id}/message`) return json({ data: [], cursor: {} })
+      if (url.pathname === `/api/session/${parent.id}/inbox` || url.pathname === `/api/session/${child.id}/inbox`)
+        return json({ data: [] })
+      if (url.pathname === `/api/session/${child.id}/message`)
+        return json({
+          data: [{ id: "msg_child", type: "user", text: "Child transcript", time: { created: 1 } }],
+          cursor: {},
+        })
+    },
+  })
+  await setup.ready
+  await setup.waitForFrame(
+    (frame) => frame.includes("$1.00") && setup.renderer.currentFocusedEditor instanceof TextareaRenderable,
+  )
+  setup.mockInput.pressArrow("down")
+  await waitForHighlightedFrame(setup, (frame) => frame.includes("Child transcript") && frame.includes("Finished child"))
 })
 
 test("Home and End navigate a subagent transcript", async () => {
@@ -77,7 +115,7 @@ test("Home and End navigate a subagent transcript", async () => {
   })
   await setup.ready
   expect(
-    await setup.waitForFrame((frame) => frame.includes("Message 19") && frame.includes("Subagents")),
+    await waitForHighlightedFrame(setup, (frame) => frame.includes("Message 19") && frame.includes("No subagents")),
   ).not.toContain("Message 0")
   setup.mockInput.pressKey("HOME")
   expect(await setup.waitForFrame((frame) => frame.includes("Message 0"))).not.toContain("Message 19")
