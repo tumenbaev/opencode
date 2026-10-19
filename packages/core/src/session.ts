@@ -76,6 +76,7 @@ import { Environments } from "./environments.js"
 import { SessionCwd } from "./session/cwd.js"
 import { SessionEnvironment } from "./session/environment.js"
 import { InstructionEntry } from "./session/instruction-entry.js"
+import type { SessionTrimming } from "@opencode/schema/session-trimming"
 
 // get project -> project.locations
 //
@@ -258,6 +259,7 @@ export interface Interface {
   readonly compact: (
     input: CompactInput,
   ) => Effect.Effect<SessionInbox.Compaction, NotFoundError | ClosedError | CompactionConflictError>
+  readonly trim: (sessionID: SessionSchema.ID) => Effect.Effect<SessionTrimming.Result, NotFoundError>
   readonly wait: (id: SessionSchema.ID) => Effect.Effect<void, NotFoundError>
   readonly active: Effect.Effect<ReadonlySet<SessionSchema.ID>>
   readonly background: (sessionID: SessionSchema.ID) => Effect.Effect<void, NotFoundError>
@@ -565,6 +567,7 @@ const layer = Layer.effect(
       }),
       move: moves.move,
       compact: (input) => sessions.operations.compact(input.sessionID, input),
+      trim: sessions.operations.trim,
       wait: sessions.operations.wait,
       active: execution.active,
       background: Effect.fn("Session.background")(function* (sessionID) {

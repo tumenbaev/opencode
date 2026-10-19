@@ -46,6 +46,7 @@ impl Client {
     endpoint!(" `POST /api/session/:sessionID/synthetic` (`synthetic`)", session_synthetic, session_synthetic_call, data, SessionSyntheticOutput, input: SessionSyntheticInput);
     endpoint!(" `POST /api/session/:sessionID/shell` (`shell`)", session_shell, session_shell_call, empty, (), input: SessionShellInput);
     endpoint!(" `POST /api/session/:sessionID/compact` (`compact`)", session_compact, session_compact_call, data, SessionCompactOutput, input: SessionCompactInput);
+    endpoint!(" `POST /api/session/:sessionID/trim` (`trim`)", session_trim, session_trim_call, data, SessionTrimOutput, input: SessionTrimInput);
     endpoint!(" `POST /api/session/:sessionID/revert/stage` (`revert.stage`)", session_revert_stage, session_revert_stage_call, data, SessionRevertStageOutput, input: SessionRevertStageInput);
     endpoint!(" `DELETE /api/session/:sessionID/revert` (`revert.clear`)", session_revert_clear, session_revert_clear_call, empty, (), input: SessionRevertClearInput);
     endpoint!(" `POST /api/session/:sessionID/revert/commit` (`revert.commit`)", session_revert_commit, session_revert_commit_call, empty, (), input: SessionRevertCommitInput);
