@@ -1134,6 +1134,11 @@ function projectSession(
       return setSession(db, event.data.sessionID, { time_archived: event.created, time_updated: event.created })
     case SessionEvent.Unarchived.type:
       return setSession(db, event.data.sessionID, { time_archived: null, time_updated: event.created })
+    case SessionEvent.ContextBudgetReached.type:
+      return setSession(db, event.data.sessionID, {
+        context_budget_reached: true,
+        time_updated: sql`${SessionTable.time_updated}`,
+      })
     case SessionEvent.UsageRecorded.type:
       return applyUsage(db, event.data.sessionID, event.data)
     case SessionEvent.Forked.type:

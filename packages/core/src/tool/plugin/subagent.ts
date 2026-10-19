@@ -11,6 +11,7 @@ import { Model } from "../../model.js"
 import { Permission } from "../../permission.js"
 import { Session } from "../../session.js"
 import { SessionSchema } from "../../session/schema.js"
+import { SubagentCompletion } from "../../session/subagent-completion.js"
 import { SubagentDepth } from "../../session/subagent-depth.js"
 import { SubagentJob } from "../../session/subagent-job.js"
 import { Flag } from "../../flag.js"
@@ -37,7 +38,8 @@ export const Input = Schema.Struct({
   description: Schema.String.annotate({ description: "A short 3-5 word label for the task, displayed to the user" }),
   prompt: Schema.String.annotate({ description: "The task for the subagent to perform" }),
   sessionID: Schema.optionalKey(SessionSchema.ID).annotate({
-    description: "Send a follow-up to an existing subagent, running or finished. Omit to start a new one.",
+    description:
+      "Send a follow-up to an existing subagent, running or finished. Omit to start a new one. A child that reaches its context budget cannot accept task follow-ups; start a fresh child instead.",
   }),
 })
 
@@ -121,6 +123,8 @@ export const Plugin = {
                 return yield* new ToolFailure({
                   message: `Session ${existing.id} is not a child of the current session`,
                 })
+              if (existing !== undefined && (yield* sessions.contextBudgetReached(existing.id)))
+                return yield* new ToolFailure({ message: SubagentCompletion.CONTEXT_BUDGET_NOTICE })
               // Switching agents uses the new agent's configured model when present.
               if (existing !== undefined) {
                 const switched = existing.agent !== agent.id

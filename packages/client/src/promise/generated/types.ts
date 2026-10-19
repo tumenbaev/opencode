@@ -2129,6 +2129,16 @@ export type SessionUsageRecorded = {
   }
 }
 
+export type SessionContextBudgetReached = {
+  id: EventID
+  created: number
+  metadata?: { [x: string]: any }
+  type: "session.context.budget.reached"
+  durable: { aggregateID: string; seq: EventSeq; version: 1 }
+  location?: LocationRef
+  data: { sessionID: SessionID }
+}
+
 export type LocationShutdown = {
   id: EventID
   created: number
@@ -3577,6 +3587,7 @@ export type SessionEventDurable =
   | SessionRevertCommitted
   | SessionUsageRecorded
   | SessionMessageContentUpdated
+  | SessionContextBudgetReached
 
 export type V2Event =
   | LocationShutdown

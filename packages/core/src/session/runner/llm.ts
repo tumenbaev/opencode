@@ -42,6 +42,7 @@ import { PersistentPty } from "../../persistent-pty/index.js"
 import { ToolOutput } from "../../tool-output.js"
 import { Plugin } from "../../plugin.js"
 import { PluginHooks } from "../../plugin/hooks.js"
+import CONTEXT_BUDGET_PROMPT from "./prompt/context-budget.txt"
 
 const MAX_MEDIA_RECOVERIES = 4
 
@@ -321,12 +322,40 @@ const layer = Layer.effect(
       let compactedSinceStep = false
       while (true) {
         // Reuse boundary preparation once; retries refresh context without delivering more input.
-        const checked =
+        let checked =
           initial ??
           (yield* prepareContext(sessionID).pipe(
             Effect.flatMap(retryAttempt === undefined ? loadContext : context.load),
           ))
         initial = undefined
+        let contextBudgetThreshold: number | undefined
+        if (checked.session.parentID) {
+          const reached = yield* store.contextBudgetReached(sessionID)
+          const budget = compaction.budget(checked)
+          if (!reached && Number.isFinite(budget.ceiling) && budget.ceiling > 0)
+            contextBudgetThreshold = budget.ceiling * 0.8
+          if (reached || (contextBudgetThreshold !== undefined && budget.usage >= contextBudgetThreshold)) {
+            const reminded = checked.messages.some(
+              (message) => message.type === "synthetic" && message.metadata?.contextBudgetReminder === true,
+            )
+            const reminder = {
+              sessionID,
+              text: CONTEXT_BUDGET_PROMPT,
+              description: "Subagent context budget reached",
+              metadata: { contextBudgetReminder: true },
+            }
+            if (!reached && !reminded)
+              yield* bus.publishAll([
+                [SessionEvent.ContextBudgetReached, { sessionID }],
+                [SessionEvent.Synthetic, reminder],
+              ])
+            else if (!reached) yield* bus.publish(SessionEvent.ContextBudgetReached, { sessionID })
+            else if (!reminded) yield* bus.publish(SessionEvent.Synthetic, reminder)
+            contextBudgetThreshold = undefined
+            // A direct synthetic is context, not inbox work: reload without promoting input or resetting steps.
+            if (!reminded) checked = yield* prepareContext(sessionID).pipe(Effect.flatMap(context.load))
+          }
+        }
         const checkedEstimate = SessionCompaction.estimatePrompt(checked)
         const compacted = yield* compaction.compact({ reason: "auto", context: checked, estimate: checkedEstimate })
         if (compacted.status === "failed") return yield* new StepFailedError({ error: compacted.error })
@@ -402,6 +431,7 @@ const layer = Layer.effect(
             assistantMessageID,
             agent: loaded.agent.id,
             model: loaded.model,
+            contextBudgetThreshold,
             prepared: {
               ...prepared,
               // A tool call can arrive during a reload; its permission check reads the session's agent.

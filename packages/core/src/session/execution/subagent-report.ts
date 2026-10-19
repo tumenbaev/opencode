@@ -26,7 +26,10 @@ export type Period = {
 }
 
 export type Deps = {
-  readonly store: Pick<SessionStore.Interface, "get" | "lastAssistantAfter" | "turnFinalAssistantsAfter" | "release">
+  readonly store: Pick<
+    SessionStore.Interface,
+    "get" | "lastAssistantAfter" | "turnFinalAssistantsAfter" | "release" | "contextBudgetReached"
+  >
   readonly jobs: Job.Interface
   readonly inbox: Inbox
   /** Starts the parent's drain if its doorbell rings; the report's admission already rang it. */
@@ -300,6 +303,9 @@ export const make = (deps: Deps) => {
         if (jobState.mode === "background") yield* deps.jobs.completeBackground(jobState.notificationID)
         return
       }
+      const body = (yield* deps.store.contextBudgetReached(child.id))
+        ? `${resolved.body}\n\n${SubagentCompletion.CONTEXT_BUDGET_NOTICE}`
+        : resolved.body
       const recovery =
         jobState.mode === "background"
           ? jobState.recovery
@@ -314,7 +320,7 @@ export const make = (deps: Deps) => {
         notificationID: jobState.mode === "background" ? jobState.notificationID : SessionMessage.ID.create(),
         recovery: { ...recovery, outstanding: [] },
         status: resolved.status,
-        ...(resolved.status === "completed" ? { output: resolved.body } : { error: resolved.body }),
+        ...(resolved.status === "completed" ? { output: body } : { error: body }),
         ...(jobState.mode === "background" ? { startedAt: jobState.startedAt } : {}),
       }
       yield* deps.jobs.recordSubagentReport(report)
@@ -550,6 +556,9 @@ export const make = (deps: Deps) => {
         }
         const resolved = yield* resolveBody(sessionID, outcome, cursor, jobState.mode, join)
         if (!resolved) return
+        const body = (yield* deps.store.contextBudgetReached(child.id))
+          ? `${resolved.body}\n\n${SubagentCompletion.CONTEXT_BUDGET_NOTICE}`
+          : resolved.body
         const recovery =
           jobState.mode === "background"
             ? jobState.recovery
@@ -564,7 +573,7 @@ export const make = (deps: Deps) => {
           notificationID: jobState.mode === "background" ? jobState.notificationID : SessionMessage.ID.create(),
           recovery: { ...recovery, outstanding: running },
           status: resolved.status,
-          ...(resolved.status === "completed" ? { output: resolved.body } : { error: resolved.body }),
+          ...(resolved.status === "completed" ? { output: body } : { error: body }),
           ...(jobState.mode === "background" ? { startedAt: jobState.startedAt } : {}),
         }
         yield* deps.jobs.recordSubagentReport(report)
