@@ -292,6 +292,13 @@ describe("SessionAsset", () => {
       yield* wait(added)
       expect(events).toEqual([added])
       expect(yield* listed(session)).toEqual(["file:wrk_inbox:/p/finished.mp4"])
+      yield* bus.publish(SessionEvent.ContextTrimmed, {
+        sessionID: session.id,
+        targets: [{ messageID: ref.inboxID }],
+        note: "Generated a video.",
+      })
+      yield* wait(`session.asset.removed ${ref.inboxID}:generated:0`)
+      expect(yield* listed(session)).toEqual([])
     }),
   )
 

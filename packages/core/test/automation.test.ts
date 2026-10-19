@@ -73,6 +73,7 @@ const execution = Layer.succeed(
     active: Effect.sync(() => new Set()),
     isActive: () => Effect.succeed(false),
     resume: () => Effect.void,
+    maintenance: (_id, effect) => effect.pipe(Effect.map(Option.some)),
     interrupt: () => Effect.succeed(false),
     wake: (sessionID) =>
       Effect.suspend(() => {

@@ -350,6 +350,13 @@ pub fn session_compact(input: &SessionCompactInput) -> Call<SessionCompactOutput
     call
 }
 
+/// `POST /api/session/:sessionID/trim` (`trim`)
+pub fn session_trim(input: &SessionTrimInput) -> Call<SessionTrimOutput> {
+    let mut call = Call::new("POST", String::new(), Reply::Data, 200, &[400, 401, 404]);
+    call.path = format!("/api/session/{}/trim", call.param(&input.session_id));
+    call
+}
+
 /// `POST /api/session/:sessionID/revert/stage` (`revert.stage`)
 pub fn session_revert_stage(input: &SessionRevertStageInput) -> Call<SessionRevertStageOutput> {
     let mut call = Call::new("POST", String::new(), Reply::Data, 200, &[400, 401, 404, 409, 500]);
@@ -2732,6 +2739,9 @@ pub fn probe(name: &str, input: &serde_json::Value) -> Option<Result<Call<serde_
             })
             .cast())
         })()),
+        "session.trim" => {
+            Some((|| Ok(session_trim(&SessionTrimInput { session_id: field(input, "sessionID")? }).cast()))())
+        }
         "session.revert.stage" => Some((|| {
             Ok(session_revert_stage(&SessionRevertStageInput {
                 session_id: field(input, "sessionID")?,

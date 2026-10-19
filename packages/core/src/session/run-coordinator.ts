@@ -1,7 +1,7 @@
 export * as SessionRunCoordinator from "./run-coordinator.js"
 
 import { withoutParentSpan } from "@opencode/util/observability/tracing"
-import { Cause, Deferred, Effect, Exit, Fiber, FiberSet, Scope } from "effect"
+import { Cause, Deferred, Effect, Exit, Fiber, FiberSet, Option, Scope } from "effect"
 
 /** Serializes execution for each key while allowing different keys to run concurrently. */
 export interface Coordinator<Key, E, Reason = never> {
@@ -13,6 +13,9 @@ export interface Coordinator<Key, E, Reason = never> {
   readonly activeNonStopping: Effect.Effect<ReadonlySet<Key>>
   /** Checks ownership for one key, including cleanup and terminal settlement. */
   readonly isActive: (key: Key) => Effect.Effect<boolean>
+  readonly isMaintenance: (key: Key) => boolean
+  /** Reserves an idle key without draining it. Only coordinator shutdown can cancel the operation. */
+  readonly maintenance: <A, E2, R>(key: Key, effect: Effect.Effect<A, E2, R>) => Effect.Effect<Option.Option<A>, E2, R>
   /**
    * Starts an execution while idle, or joins the active execution and returns its exit.
    * `continued` starts it inside an interrupted turn instead of at fresh work.
@@ -67,6 +70,7 @@ export type Started = "silenced" | boolean | void
  * makes settlement read again. `done` resolves joiners with this execution's exit.
  */
 type Execution<E, Reason> = {
+  readonly maintenance?: boolean
   readonly done: Deferred.Deferred<void, E>
   owner?: Fiber.Fiber<void>
   stopping: boolean
@@ -275,6 +279,35 @@ export const make = <Key, E, Reason = never>(options: {
     }
 
     const isActive = (key: Key) => Effect.sync(() => executions.has(key))
+    const isMaintenance = (key: Key) => executions.get(key)?.maintenance === true
+
+    const maintenance = <A, E2, R>(key: Key, effect: Effect.Effect<A, E2, R>) =>
+      Effect.gen(function* () {
+        const context = yield* Effect.context<R>()
+        if (closed || executions.has(key)) return Option.none<A>()
+        // No draining owner: explicit runs wait for done and re-enter, while pokes only mark a recheck.
+        const reservation: Execution<E, Reason> = {
+          maintenance: true,
+          done: Deferred.makeUnsafe<void, E>(),
+          stopping: false,
+          silenced: false,
+          recheck: false,
+          interruptEpoch: 0,
+        }
+        const result = Deferred.makeUnsafe<A, E2>()
+        executions.set(key, reservation)
+        fork(
+          effect.pipe(
+            Effect.provide(context),
+            Effect.onExit((exit) =>
+              settle(key, reservation, Exit.void).pipe(Effect.andThen(Deferred.done(result, exit))),
+            ),
+            Effect.exit,
+            Effect.asVoid,
+          ),
+        )
+        return Option.some(yield* Deferred.await(result))
+      })
 
     const run = (key: Key, runOptions?: { readonly continued?: boolean }): Effect.Effect<void, E> =>
       Effect.suspend(() => {
@@ -312,6 +345,7 @@ export const make = <Key, E, Reason = never>(options: {
 
     const interrupt = (key: Key, reason?: Reason): Effect.Effect<boolean> =>
       Effect.sync(() => {
+        if (isMaintenance(key)) return false
         // Wakes recorded so far belong to the interrupted intent, even when idle or already
         // stopping. Wakes arriving during cleanup are new admissions and restart normally at settle.
         if (options.doorbell === undefined) memory.delete(key)
@@ -359,6 +393,8 @@ export const make = <Key, E, Reason = never>(options: {
       draining,
       activeNonStopping,
       isActive,
+      isMaintenance,
+      maintenance,
       run,
       wake,
       poke,

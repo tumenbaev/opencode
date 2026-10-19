@@ -7,6 +7,7 @@ import { SessionContextUsage } from "@opencode/schema/session-context-usage"
 import { SessionStats } from "@opencode/schema/session-stats"
 import { TokenUsage } from "@opencode/schema/token-usage"
 import { Money } from "@opencode/schema/money"
+import { SessionTrimming } from "@opencode/schema/session-trimming"
 import { InstructionEntry } from "@opencode/schema/instruction-entry"
 import { Project } from "@opencode/schema/project"
 import { DateTimeUtcFromMillis, NonNegativeInt, optional, PositiveInt } from "@opencode/schema/schema"
@@ -527,6 +528,21 @@ export const makeSessionGroup = <I extends HttpApiMiddleware.AnyId, S, FormI ext
             "Queue a summary of the session's history. Steers by default: it runs before the next model call, ahead of queued messages.",
         }),
       ),
+    )
+    .add(
+      HttpApiEndpoint.post("session.trim", "/api/session/:sessionID/trim", {
+        params: { sessionID: Session.ID },
+        success: Schema.Struct({ data: SessionTrimming.Result }),
+        error: SessionNotFoundError,
+      })
+        .middleware(sessionLocationMiddleware)
+        .annotateMerge(
+          OpenApi.annotations({
+            identifier: "session.trim",
+            summary: "Trim session context",
+            description: "Manually trim session context. Busy sessions return a busy result without changing history.",
+          }),
+        ),
     )
     .add(
       HttpApiEndpoint.post("session.wait", "/api/experimental/session/:sessionID/wait", {
