@@ -109,6 +109,7 @@ describe("WebSearchTool registration", () => {
       expect((yield* toolDefinitions(registry, undefined, directWebSearch)).map((tool) => tool.name)).toEqual([
         "websearch",
         "execute",
+        "describe",
       ])
       expect(
         yield* executeTool(registry, {
@@ -150,7 +151,7 @@ describe("WebSearchTool registration", () => {
     Effect.gen(function* () {
       const fixture = yield* setup
       const snapshot = yield* fixture.registry.snapshot()
-      expect(snapshot.definitions.map((tool) => tool.name)).toEqual(["execute"])
+      expect(snapshot.definitions.map((tool) => tool.name)).toEqual(["execute", "describe"])
       expect(snapshot.codeModeCatalog?.tools).toMatchObject([{ type: "tool", name: "websearch", pinned: true }])
     }),
   )

@@ -77,8 +77,14 @@ export interface Interface extends State.Transformable<Editor> {
     context: Effect.Effect<SessionContext.Loaded, E>,
     estimate?: Estimate,
   ) => Effect.Effect<void, E>
-  /** Stops and drops a background summary still being written, so an interrupted Session sends no more requests. */
-  readonly cancel: (sessionID: SessionContext.Loaded["session"]["id"]) => Effect.Effect<void>
+  /**
+   * Stops and drops a background summary still being written, so an interrupted Session sends no more requests.
+   * `finished` drops a completed one too, after the history it describes was rewritten.
+   */
+  readonly cancel: (
+    sessionID: SessionContext.Loaded["session"]["id"],
+    options?: { readonly finished?: boolean },
+  ) => Effect.Effect<void>
 }
 
 export class Service extends Context.Service<Service, Interface>()("@opencode/SessionCompaction") {}
@@ -436,10 +442,10 @@ export const layer = Layer.effect(
       })
     })
 
-    const cancel = Effect.fnUntraced(function* (sessionID: SessionContext.Loaded["session"]["id"]) {
+    const cancel: Interface["cancel"] = Effect.fnUntraced(function* (sessionID, options) {
       const held = precomputed.get(sessionID)
       // A finished summary costs nothing to keep, and the next compaction can still use it.
-      if (!held || held.fiber.pollUnsafe() !== undefined) return
+      if (!held || (!options?.finished && held.fiber.pollUnsafe() !== undefined)) return
       precomputed.delete(sessionID)
       yield* Effect.logInfo("background compaction discarded", {
         sessionID,
@@ -1306,6 +1312,7 @@ export const inputWindow = (limit: SessionContext.Loaded["model"]["limit"]) =>
  */
 const hasMeasuredPrompt = (message: SessionMessage.Info, model: SessionContext.Loaded["model"]["ref"]) =>
   message.type === "assistant" &&
+  !message.contextInvalidated &&
   message.model.providerID === model.providerID &&
   !message.error &&
   message.tokens !== undefined &&

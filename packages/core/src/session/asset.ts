@@ -175,8 +175,11 @@ const layer = Layer.effect(
       // Files that could not be checked are checked again on a later event once the environment answers, but not more
       // often than {@link RETRY_AFTER} while it answers and they still can't be.
       const retry = state.unchecked.size > 0 && (yield* Clock.currentTimeMillis) >= state.retryAt
-      const place = messageID || retry ? yield* placement(sessionID) : undefined
+      const trimmed =
+        event.type === SessionEvent.ContextTrimmed.type ? event.data.targets.map((target) => target.messageID) : []
+      const place = messageID || trimmed.length || retry ? yield* placement(sessionID) : undefined
       const messages = [
+        ...trimmed,
         ...(messageID ? [messageID] : []),
         ...(retry && place?.environment ? [...state.unchecked].filter((id) => id !== messageID) : []),
       ]
@@ -635,7 +638,7 @@ const assetRows = Effect.fnUntraced(function* (
   const [message] = yield* SessionHistory.decodeMessageRowsWithRefs(db, [row]).pipe(
     Effect.catchTag("Session.MessageDecodeError", () => Effect.succeed([])),
   )
-  if (!message) return { rows: [], checked: true }
+  if (!message || message.contextReplacement !== undefined) return { rows: [], checked: true }
   const drafts = extract(message, place.directory, place.home)
   const hashes = [...new Set(drafts.flatMap((draft) => (draft.hash ? [draft.hash] : [])))]
   const blobs = hashes.length === 0 ? new Map<string, Blob>() : yield* blobsOf(db, sessionID, hashes)

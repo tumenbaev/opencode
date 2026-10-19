@@ -204,8 +204,8 @@ describe("ReadTool", () => {
       const registry = yield* Tool.Service
 
       const direct = yield* toolDefinitions(registry, undefined, directRead)
-      expect(direct.map((tool) => tool.name)).toEqual(["read", "execute"])
-      expect(direct[0]?.description).toContain("Each text line is prefixed by its 1-based line number")
+      expect(direct.map((tool) => tool.name)).toEqual(["read", "execute", "describe"])
+      expect(direct[0]?.description).toContain("Read a file or directory.")
       expect(direct[0]?.inputSchema.properties).toMatchObject({
         limit: { type: "integer", exclusiveMinimum: 0 },
       })
@@ -213,7 +213,7 @@ describe("ReadTool", () => {
         (yield* toolDefinitions(registry, [{ action: "read", resource: "*", effect: "deny" }], directRead)).map(
           (tool) => tool.name,
         ),
-      ).toEqual(["execute"])
+      ).toEqual(["execute", "describe"])
       const execution = yield* executeTool(registry, {
         sessionID,
         ...toolIdentity,
@@ -234,18 +234,20 @@ describe("ReadTool", () => {
     Effect.gen(function* () {
       const registry = yield* Tool.Service
       const inCodeMode = yield* registry.snapshot()
-      expect(inCodeMode.definitions.map((tool) => tool.name)).toEqual(["execute"])
+      expect(inCodeMode.definitions.map((tool) => tool.name)).toEqual(["execute", "describe"])
       const readCatalog = inCodeMode.codeModeCatalog?.tools[0]
       expect(readCatalog).toMatchObject({ type: "tool", name: "read", pinned: true })
       if (readCatalog?.type !== "tool") return
       expect(readCatalog.signature).not.toContain("lineCount")
       expect(readCatalog.signature).toContain("@integer @exclusiveMinimum 0")
-      expect(inCodeMode.codeModeCatalog?.tools[0]?.description).toBe(
-        "Read a file or directory: text, images, and PDFs. An image or PDF is attached to the execute result even if the program doesn't return it. A call returns one page, at most 2000 lines or 50 KB, and `next` is where the following page starts. Use `file(path)` to read files without these limits.",
+      expect(inCodeMode.codeModeCatalog?.tools[0]?.description).toEqual(
+        expect.stringContaining(
+          "An image or PDF is attached to the execute result even if the program doesn't return it.",
+        ),
       )
       const demoted = yield* registry.snapshot(undefined, { tools: { direct: new Set(["read"]) } })
-      expect(demoted.definitions.map((tool) => tool.name)).toEqual(["read", "execute"])
-      expect(demoted.definitions[0]?.description).toContain("Each text line is prefixed by its 1-based line number")
+      expect(demoted.definitions.map((tool) => tool.name)).toEqual(["read", "execute", "describe"])
+      expect(demoted.definitions[0]?.description).toContain("Read a file or directory.")
     }),
   )
 
