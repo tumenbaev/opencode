@@ -46,6 +46,15 @@ export function DialogTimeline(props: {
     const messages = data.session.message.list(props.sessionID)
     const result = [] as DialogSelectOption<string>[]
     for (const message of messages) {
+      if (message.type === "assistant" && message.snapshot?.files?.length) {
+        const option = result.at(-1)
+        if (option && !option.gutter) {
+          option.gutter = (color) => (
+            <text fg={color === theme.text.action.primary.focused ? color : theme.text.muted}>⎌</text>
+          )
+          option.detail = "This message changed files."
+        }
+      }
       if (message.type !== "user") continue
       result.push({
         title: message.text.replace(/\n/g, " "),

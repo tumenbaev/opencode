@@ -1,4 +1,4 @@
-import { createMemo, createSignal, onMount, Show } from "solid-js"
+import { createMemo, createSignal, onCleanup, onMount, Show } from "solid-js"
 import { useData } from "../../context/data"
 import { useRoute } from "../../context/route"
 import { useClient } from "../../context/client"
@@ -17,10 +17,10 @@ export function DialogFork(props: { sessionID: string; messageID?: string; onMov
   const route = useRoute()
   const toast = useToast()
   const restorePrompt = usePromptRestore()
-  const [pending, setPending] = createSignal(!!props.messageID)
+  const [status, setStatus] = createSignal<"loading" | "ready" | "forking">(props.messageID ? "forking" : "loading")
 
   const fork = async (messageID?: string) => {
-    setPending(true)
+    setStatus("forking")
     const message = messageID ? data.session.message.get(props.sessionID, messageID) : undefined
     const prompt =
       message?.type === "user"
@@ -51,7 +51,25 @@ export function DialogFork(props: { sessionID: string; messageID?: string; onMov
 
   onMount(() => {
     dialog.setSize("large")
-    if (props.messageID) void fork(props.messageID)
+    if (props.messageID) {
+      void fork(props.messageID)
+      return
+    }
+
+    const controller = new AbortController()
+    onCleanup(() => controller.abort())
+    void data.session.message
+      .sync(props.sessionID)
+      .then(async () => {
+        if (controller.signal.aborted) return
+        await data.session.message.loadMore(props.sessionID, { all: true, signal: controller.signal })
+        if (!controller.signal.aborted) setStatus("ready")
+      })
+      .catch((error) => {
+        if (controller.signal.aborted) return
+        toast.error(error)
+        dialog.clear()
+      })
   })
 
   const options = createMemo((): DialogSelectOption<string | undefined>[] => [
@@ -74,10 +92,10 @@ export function DialogFork(props: { sessionID: string; messageID?: string; onMov
 
   return (
     <Show
-      when={!pending()}
+      when={status() === "ready"}
       fallback={
         <DialogLayout inset={DIALOG_LIST_INSET} header={<DialogHeader title="Fork session" />}>
-          <Spinner>Forking session…</Spinner>
+          <Spinner>{status() === "forking" ? "Forking session…" : "Loading history…"}</Spinner>
         </DialogLayout>
       }
     >
