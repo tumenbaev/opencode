@@ -71,7 +71,9 @@ export const Plugin = define({
                   args: Object.fromEntries(
                     declared.flatMap((argument, index) => {
                       const value = args[index]
-                      return value === undefined ? [] : [[argument.name, value]]
+                      return value === undefined
+                         ? []
+                         : [[argument.name, index === declared.length - 1 ? args.slice(index).join(" ") : value]]
                     }),
                   ),
                 })
