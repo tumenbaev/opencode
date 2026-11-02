@@ -6,6 +6,7 @@ import { AppNodeBuilder } from "@opencode/core/effect/app-node-builder"
 import { Location } from "@opencode/core/location"
 import { Mcp } from "@opencode/core/mcp/index"
 import { CommandPlugin } from "@opencode/core/plugin/command"
+import type { Plugin } from "@opencode/plugin/effect"
 import { AbsolutePath } from "@opencode/core/schema"
 import { Session } from "@opencode/schema/session"
 import { SessionInbox } from "@opencode/schema/session-inbox"
@@ -33,6 +34,45 @@ const it = testEffect(
 )
 
 describe("CommandPlugin.Plugin", () => {
+  for (const [name, args, text, expected] of [
+    [
+      "last argument consumes remaining tokens",
+      ["request"],
+      "inspect the current page",
+      { request: "inspect the current page" },
+    ],
+    [
+      "earlier arguments keep quoted groups",
+      ["target", "request"],
+      `"current page" inspect 'the header' and footer`,
+      { target: "current page", request: "inspect the header and footer" },
+    ],
+    [
+      "empty quoted argument retains its position",
+      ["target", "request"],
+      `'' explain this page`,
+      { target: "", request: "explain this page" },
+    ],
+    ["missing optional last argument is omitted", ["target", "request"], "page", { target: "page" }],
+    ["missing optional arguments are omitted", ["target", "request"], "   ", {}],
+    ["empty quoted last argument is empty", ["target", "request"], `page ""`, { target: "page", request: "" }],
+    ["undeclared arguments are ignored", [], "unused tokens", {}],
+  ] as const) {
+    it.effect(`MCP ${name}`, () =>
+      Effect.gen(function* () {
+        const { command, calls } = yield* setupMcp({
+          arguments: args.map((name) => ({ name })),
+          messages: [{ role: "user", content: { type: "text", text: "Inspect the page" } }],
+        })
+        yield* command.execute({
+          name: "test:inspect",
+          invocation: { sessionID: Session.ID.make("ses_test"), prompt: { text }, delivery: "steer" },
+        })
+        expect(calls).toEqual([{ server: "test", name: "inspect", args: expected }])
+      }),
+    )
+  }
+
   it.effect("registers built-in init and review commands", () =>
     Effect.gen(function* () {
       const command = yield* Command.Service
@@ -213,4 +253,57 @@ describe("CommandPlugin.Plugin", () => {
       expect(requested).toEqual([{ topic: "files" }, { topic: "rejected" }])
     }),
   )
+})
+
+const setupMcp = Effect.fn(function* (input: {
+  arguments?: Mcp.Prompt["arguments"]
+  messages: Mcp.PromptResult["messages"]
+}) {
+  const command = yield* Command.Service
+  const server = Mcp.ServerName.make("test")
+  const calls: Parameters<Mcp.Interface["prompt"]>[0][] = []
+  const prompts: Parameters<Plugin.Context["session"]["prompt"]>[0][] = []
+  const events: string[] = []
+  yield* CommandPlugin.Plugin.effect(
+    host({
+      command: {
+        list: () => Effect.die("unused command.list"),
+        transform: command.transform,
+        reload: command.reload,
+      },
+      session: {
+        prompt: (input) =>
+          Effect.sync(() => {
+            events.push("session.prompt")
+            prompts.push(input)
+            return SessionInbox.User.make({
+              id: SessionMessage.ID.make("msg_test"),
+              sessionID: input.sessionID,
+              time: { created: DateTime.makeUnsafe(0) },
+              type: "user",
+              payload: { text: input.text },
+              delivery: input.delivery ?? "steer",
+            })
+          }),
+      },
+    }),
+  ).pipe(
+    Effect.provideService(
+      Location.Service,
+      Location.Service.of(location({ directory }, { projectDirectory: project })),
+    ),
+    Effect.provideService(Mcp.Service, {
+      ...emptyMcp,
+      prompts: () => Effect.succeed([{ server, name: "inspect", arguments: input.arguments }]),
+      prompt: (request) =>
+        Effect.gen(function* () {
+          events.push("mcp.prompt")
+          calls.push(request)
+          yield* Effect.yieldNow
+          events.push("mcp.result")
+          return { server, name: "inspect", messages: input.messages }
+        }),
+    }),
+  )
+  return { command, calls, prompts, events }
 })
