@@ -46,8 +46,6 @@ describe("Image.configured", () => {
       expect(seen[0]?.mime).toBe("image/png")
       expect(seen[0]?.limits).toEqual({
         autoResize: true,
-        maxWidth: 2_000,
-        maxHeight: 2_000,
         maxBase64Bytes: 5 * 1024 * 1024,
       })
       expect(normalized).toEqual({
@@ -72,7 +70,7 @@ describe("Image.configured", () => {
 
   it.effect("reflects transform updates and isolates internal state from callback mutations", () =>
     Effect.gen(function* () {
-      const widths: number[] = []
+      const widths: Array<number | undefined> = []
       const resizer: Image.Resizer = (input) => {
         widths.push(input.limits.maxWidth)
         ;(input.limits as Image.Limits).maxWidth = 1
@@ -149,8 +147,8 @@ describe("Image.configured", () => {
           width: 0,
           height: 0,
           bytes: sample.content.length,
-          maxWidth: 2_000,
-          maxHeight: 2_000,
+          maxWidth: undefined,
+          maxHeight: undefined,
           maxBytes: sample.content.length - 1,
         }),
       )
@@ -176,8 +174,8 @@ describe("Image.configured", () => {
           width: 0,
           height: 0,
           bytes: outputBase64Length,
-          maxWidth: 2_000,
-          maxHeight: 2_000,
+          maxWidth: undefined,
+          maxHeight: undefined,
           maxBytes: outputBase64Length - 1,
         }),
       )
