@@ -45,6 +45,17 @@ const paths: ReadonlyArray<Path> = [
 const SESSION = Session.ID.make("ses_contract")
 
 describe("MCP capability contract", () => {
+  it.live("preserves prompt execution errors from the server", () =>
+    Effect.gen(function* () {
+      const server = yield* serve({ era: "modern", promptError: "Prompt execution was rejected" })
+      const place = yield* (yield* world).open({ servers: { fixture: remote(server.url) } })
+      expect(yield* place.settled("fixture")).toEqual({ status: "connected" })
+      yield* until("the prompt", place.mcp.prompts(), (prompts) => prompts.some((prompt) => prompt.name === "greet"))
+      const error = yield* place.mcp.prompt({ server: "fixture", name: "greet" }).pipe(Effect.flip)
+      expect(error.message).toContain("Prompt execution was rejected")
+    }),
+  )
+
   for (const row of paths)
     it.live(`${row.transport} ${row.era} ${row.pool === undefined ? "default" : row.pool ? "pooled" : "direct"}`, () =>
       Effect.gen(function* () {

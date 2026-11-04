@@ -20,6 +20,8 @@ export interface Spec {
   readonly resources?: false
   /** Sends no instructions. */
   readonly instructions?: false
+  /** Rejects prompt execution with this message. */
+  readonly promptError?: string
   /** Offers an MCP App: `chart` shows the `ui://fixture/chart` view, and `refresh` is for that view alone. */
   readonly apps?: boolean
 }
@@ -215,13 +217,14 @@ export function make(spec: Spec, state: State, changed: () => void) {
       prompts: [{ name: "greet", description: "Greet", arguments: [{ name: "name", required: true }] }],
     }),
   )
-  server.server.setRequestHandler("prompts/get", (request) =>
-    Promise.resolve({
+  server.server.setRequestHandler("prompts/get", (request) => {
+    if (spec.promptError) return Promise.reject(new Error(spec.promptError))
+    return Promise.resolve({
       messages: [
         { role: "user" as const, content: { type: "text" as const, text: `hi ${request.params.arguments?.name}` } },
       ],
-    }),
-  )
+    })
+  })
   if (spec.resources !== false) {
     server.registerResource("Readme", README.uri, {}, () => Promise.resolve({ contents: [README, LOGO] }))
     server.registerResource("File", new ResourceTemplate("docs://{path}", { list: undefined }), {}, (uri) =>
