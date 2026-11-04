@@ -648,8 +648,9 @@ const layer = Layer.effect(
             ? undefined
             : (() => {
                 const wait = waitOffered(flags)
-                const key = `${mode.full ? "1" : "0"}${mode.repl ? "1" : "0"}${wait ? "1" : "0"}\0${codemodeEntries.map(([name]) => name).join("\0")}`
-                // Discovery is immutable for a registry revision and visible tool set. Keep executors fresh,
+                const fetch = !PermissionPolicy.isActionDenied(policy, "webfetch")
+                const key = `${mode.full ? "1" : "0"}${mode.repl ? "1" : "0"}${wait ? "1" : "0"}${fetch ? "1" : "0"}\0${codemodeEntries.map(([name]) => name).join("\0")}`
+                // Discovery is immutable for a registry revision, visible tool set and capabilities. Keep executors fresh,
                 // but share the prepared inventory, catalog and native Code Mode definitions across steps.
                 const cached = catalogs.get(key)
                 if (cached) {
@@ -661,6 +662,7 @@ const layer = Layer.effect(
                   registry: data.tools,
                   namespaces: data.namespaces,
                   definitions: data.definitions,
+                  fetch,
                 }
                 const tool = CodeModeTool.create({
                   wait,
@@ -846,7 +848,12 @@ const layer = Layer.effect(
         )
         const callSeq = yield* Ref.make(0)
         return yield* CodeModeTool.check(
-          { tools, namespaces: data.namespaces, definitions: data.definitions },
+          {
+            tools,
+            namespaces: data.namespaces,
+            definitions: data.definitions,
+            fetch: !PermissionPolicy.isActionDenied(input.policy, "webfetch"),
+          },
           {
             ...input,
             mode: input.mode ?? CodeModeTool.plain,

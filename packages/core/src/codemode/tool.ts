@@ -202,12 +202,13 @@ export type Inventory = {
   readonly tools: ReadonlyMap<string, Info>
   readonly registry?: ReadonlyMap<string, Info>
   readonly namespaces?: ReadonlyMap<string, ToolNamespace>
+  readonly fetch?: boolean
   /** Each tool's registered direct definition, by registry ID. */
   readonly definitions?: ReadonlyMap<string, ToolDefinition>
 }
 
-const runExtensions = (mode: Mode) => [
-  CodeModeFetch.extension,
+const runExtensions = (mode: Mode, fetch = true) => [
+  ...(fetch ? [CodeModeFetch.extension] : []),
   ...(mode.full ? [CodeModePath.extension, CodeModeBun.extension] : []),
   ...(mode.agents ? [CodeModeAgents.extension] : []),
 ]
@@ -235,19 +236,20 @@ const executionServices = (
 
 // Invariant model-facing guidance; the changing tool catalog is delivered through Instructions. With `full_codemode`,
 // the runtime also has Bun's file APIs.
-const description = (full: boolean, repl: boolean, wait: boolean) =>
+const description = (full: boolean, repl: boolean, wait: boolean, fetch: boolean) =>
   [
     full
-      ? "Run JavaScript in a confined Code Mode runtime to work with files and data, script tool calls and HTTP requests, and compose results."
-      : "Run JavaScript in a confined Code Mode runtime to script tool calls and HTTP requests and compose their results.",
+      ? `Run JavaScript in a confined Code Mode runtime to work with files and data, script tool calls${fetch ? " and HTTP requests" : ""}, and compose results.`
+      : `Run JavaScript in a confined Code Mode runtime to script tool calls${fetch ? " and HTTP requests" : ""} and compose their results.`,
     "Send plain JavaScript exactly as written: no code fence, JSON or other wrapper.",
     "The `sessionID` global is the calling session's ID.",
     repl
       ? "Persistent REPL: top-level variables, functions and classes persist across calls (redeclarable, no `globalThis` needed); keep reused data in variables instead of re-reading files or re-running commands."
       : "Each call is a fresh program; nothing carries over from earlier calls.",
+    ...(fetch ? ["`fetch` is available for HTTP requests."] : []),
     full
-      ? "`fetch` does HTTP; `Bun.file`, `Bun.write` and `Bun.Glob` replace Node's `fs`. No timers or sleep."
-      : "`fetch` does HTTP. No direct filesystem access, timers or sleep.",
+      ? "`Bun.file`, `Bun.write` and `Bun.Glob` replace Node's `fs`. No timers or sleep."
+      : "No direct filesystem access, timers or sleep.",
     "Imports only load exposed globals by module name. All other external access is via `tools`.",
     'For a tool from the Code Mode catalog, call native `describe` for its exact path and signature. Don\'t infer or normalize names; keep bracket notation like `tools.<namespace>["tool-name"](input)`.',
     "Prefer an explicit `return`; if omitted, the final top-level expression becomes the result.",
@@ -689,6 +691,11 @@ export const create = (options: {
   readonly wait?: boolean
   readonly offers?: (id: string) => boolean
 }) => {
+  const fetch = options.inventory.fetch !== false
+  const selected = runExtensions(options.mode, fetch)
+  // A busy REPL normally reuses its interpreter on catalog changes. It must not reuse
+  // an interpreter with a different fetch capability.
+  const modeKey = CodeModeRepl.modeKey(options.mode.agents, fetch)
   const locationInfo =
     (options.services && Option.getOrUndefined(Context.getOption(options.services, Location.Service))) ??
     (options.api && Option.getOrUndefined(Context.getOption(options.api, Location.Service)))
@@ -997,7 +1004,6 @@ export const create = (options: {
         return yield* join(runID, resumed, data)
       // Register the resumed run before the snapshot goes, so a restart between the two still finds one of them. It
       // takes the saved entry's place, which is spent along with its snapshot.
-      const selected = runExtensions(options.mode)
       const bytes = saved.value.saved.bytes
       const launched = yield* launch(
         runID,
@@ -1010,7 +1016,7 @@ export const create = (options: {
               runID,
               runtime: runtime(options.inventory),
               extensions: selected,
-              modeKey: CodeModeRepl.modeKey(options.mode.agents),
+              modeKey,
               location,
               subagent: options.mode.subagent,
               state: bytes,
@@ -1057,8 +1063,8 @@ export const create = (options: {
               messageID: context.messageID,
               runID,
               runtime: runtime(options.inventory),
-              extensions: runExtensions(options.mode),
-              modeKey: CodeModeRepl.modeKey(options.mode.agents),
+              extensions: selected,
+              modeKey,
               location,
               subagent: options.mode.subagent,
               code: blocks.code,
@@ -1074,7 +1080,7 @@ export const create = (options: {
           runID,
           context,
           runtime(options.inventory).program(program.script, bindings(context.sessionID, program.inputs), {
-            extensions: runExtensions(options.mode),
+            extensions: selected,
             runId: runID,
           }),
         )
@@ -1086,7 +1092,12 @@ export const create = (options: {
 
   const created = {
     name: "execute",
-    description: description(options.mode.full, options.mode.full && options.mode.repl === true, options.wait ?? true),
+    description: description(
+      options.mode.full,
+      options.mode.full && options.mode.repl === true,
+      options.wait ?? true,
+      fetch,
+    ),
     input: options.mode.full ? FullInput : CodeMode.Input,
     freeform: { type: "text", field: "code" },
     output: ExecuteOutput,
@@ -1332,7 +1343,7 @@ export const check = (
     limits: input.limits,
   })
     .execute(program.script, bindings(context.sessionID, program.inputs, input.bindings), {
-      extensions: runExtensions(input.mode),
+      extensions: runExtensions(input.mode, inventory.fetch !== false),
     })
     .pipe(
       Effect.provideService(Run, {
