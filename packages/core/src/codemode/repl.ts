@@ -41,7 +41,8 @@ function currentBuildId(): string {
 }
 
 /** Stable identifier for the Code Mode REPL extension profile. */
-export const modeKey = (agents: boolean) => `full:${agents ? "agents" : "plain"}`
+export const modeKey = (agents: boolean, fetch = true) =>
+  `full:${agents ? "agents" : "plain"}${fetch ? "" : ":no-fetch"}`
 const ZSTD_LEVEL = 1
 const sha256 = (bytes: Uint8Array) => createHash("sha256").update(bytes).digest("hex")
 const locationKey = (ref: Location.Ref) => `${LocationServiceMap.canonical(ref).directory}\0${ref.workspaceID ?? ""}`

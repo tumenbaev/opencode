@@ -166,7 +166,8 @@ test("with full_codemode, raw-text models set execute's timeout and background o
 
 test("with full_codemode, execute names Bun's file APIs instead of ruling out filesystem access", () => {
   const description = createCodeMode(new Map(), allowAll, codeModeServices(process.cwd())).description
-  expect(description).toContain("`fetch` does HTTP; `Bun.file`, `Bun.write` and `Bun.Glob` replace Node's `fs`.")
+  expect(description).toContain("`fetch` is available for HTTP requests.")
+  expect(description).toContain("`Bun.file`, `Bun.write` and `Bun.Glob` replace Node's `fs`.")
   expect(description).not.toContain("direct filesystem access")
   expect(description.split("\n")[0]).toBe(
     "Run JavaScript in a confined Code Mode runtime to work with files and data, script tool calls and HTTP requests, and compose results.",
