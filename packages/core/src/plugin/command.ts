@@ -2,6 +2,7 @@ export * as CommandPlugin from "./command.js"
 
 import { define } from "@opencode/plugin/effect/plugin"
 import { Effect, Stream } from "effect"
+import { extension } from "mime-types"
 import { Bus } from "../bus.js"
 import { Command } from "../command.js"
 import { Location } from "../location.js"
@@ -71,7 +72,7 @@ export const Plugin = define({
                   args: Object.fromEntries(
                     declared.flatMap((argument, index) => {
                       const value = args[index]
-                      return value === undefined
+                       return value === undefined
                          ? []
                          : [[argument.name, index === declared.length - 1 ? args.slice(index).join(" ") : value]]
                     }),
@@ -83,6 +84,7 @@ export const Plugin = define({
                   ),
                 )
               if (!result) return yield* Effect.fail(new Error(`MCP prompt not found: ${prompt.server}:${prompt.name}`))
+              const images = result.messages.flatMap(({ content }) => (content.type === "image" ? [content] : []))
               yield* ctx.session.prompt({
                 ...input.prompt,
                 sessionID: input.sessionID,
@@ -90,6 +92,15 @@ export const Plugin = define({
                   .map((message) => promptMessageText(message.content))
                   .join("\n")
                   .trim(),
+                files: images.length
+                  ? [
+                      ...(input.prompt.files ?? []),
+                      ...images.map((image, index) => ({
+                        uri: `data:${image.mimeType};base64,${image.data}`,
+                        name: `mcp-image-${index + 1}.${extension(image.mimeType) || "bin"}`,
+                      })),
+                    ]
+                  : input.prompt.files,
                 delivery: input.delivery,
               })
             }).pipe(Effect.asVoid),

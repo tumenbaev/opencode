@@ -419,6 +419,9 @@ describe("MCP protocol quirks", () => {
         status: "failed",
         error: expect.stringContaining("no execution plane"),
       })
+      const error = yield* place.mcp.prompt({ server: "fixture", name: "greet" }).pipe(Effect.flip)
+      expect(error.message).toContain("no execution plane")
+      expect(error.message).toContain('MCP server "fixture" is not connected')
     }),
   )
 })

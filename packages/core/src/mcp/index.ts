@@ -1481,8 +1481,13 @@ export const layer = (options?: Options) =>
             .toSorted((a, b) => a.server.localeCompare(b.server) || a.name.localeCompare(b.name))
         }),
         prompt: Effect.fn("MCP.prompt")(function* (input) {
-          const target = yield* connected(ServerName.make(input.server))
-          if (!target.client) return undefined
+          const server = ServerName.make(input.server)
+          const target = yield* connected(server)
+          if (!target.client) {
+            const current = status(target.entry)
+            const detail = "error" in current ? `: ${current.error}` : ""
+            return yield* Effect.fail(new Error(`MCP server "${server}" is not connected${detail}`))
+          }
           return yield* target.entry.connection.recovering(target.client, (connection) =>
             connection.prompt({ name: input.name, args: input.args }),
           )
