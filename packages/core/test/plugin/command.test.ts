@@ -7,6 +7,8 @@ import { Location } from "@opencode/core/location"
 import { Mcp } from "@opencode/core/mcp/index"
 import { CommandPlugin } from "@opencode/core/plugin/command"
 import type { Plugin } from "@opencode/plugin/effect"
+import { PromptInput } from "@opencode/schema/prompt-input"
+import { Skill } from "@opencode/schema/skill"
 import { AbsolutePath } from "@opencode/core/schema"
 import { Session } from "@opencode/schema/session"
 import { SessionInbox } from "@opencode/schema/session-inbox"
@@ -72,6 +74,119 @@ describe("CommandPlugin.Plugin", () => {
       }),
     )
   }
+
+  it.effect("MCP preserves text and appends all images to existing prompt attachments", () =>
+    Effect.gen(function* () {
+      const { command, prompts, events } = yield* setupMcp({
+        messages: [
+          { role: "user", content: { type: "text", text: "  Inspect" } },
+          { role: "user", content: { type: "image", mimeType: "image/png", data: "cG5n" } },
+          { role: "assistant", content: { type: "text", text: "Compare" } },
+          { role: "assistant", content: { type: "image", mimeType: "image/webp", data: "d2VicA==" } },
+        ],
+      })
+      const prompt: PromptInput.Prompt = {
+        text: "original command input",
+        files: [{ uri: "file:///tmp/context.md", name: "context.md" }],
+        agents: [{ name: "reviewer" }],
+        skills: [{ id: Skill.ID.make("inspect") }],
+      }
+      yield* command.execute({
+        name: "test:inspect",
+        invocation: { sessionID: Session.ID.make("ses_test"), prompt, delivery: "queue" },
+      })
+      expect(prompts).toEqual([
+        {
+          ...prompt,
+          sessionID: Session.ID.make("ses_test"),
+          text: "Inspect\n\nCompare",
+          files: [
+            { uri: "file:///tmp/context.md", name: "context.md" },
+            { uri: "data:image/png;base64,cG5n", name: "mcp-image-1.png" },
+            { uri: "data:image/webp;base64,d2VicA==", name: "mcp-image-2.webp" },
+          ],
+          delivery: "queue",
+        },
+      ])
+      expect(prompt.files).toEqual([{ uri: "file:///tmp/context.md", name: "context.md" }])
+      expect(events).toEqual(["mcp.prompt", "mcp.result", "session.prompt"])
+      expect(PromptInput.Prompt.make(prompts[0]!)).toMatchObject({ files: prompts[0]!.files })
+    }),
+  )
+
+  it.effect("MCP image-only prompts attach images without requiring existing files", () =>
+    Effect.gen(function* () {
+      const { command, prompts } = yield* setupMcp({
+        messages: [{ role: "user", content: { type: "image", mimeType: "image/png", data: "cG5n" } }],
+      })
+      yield* command.execute({
+        name: "test:inspect",
+        invocation: { sessionID: Session.ID.make("ses_test"), prompt: { text: "" }, delivery: "steer" },
+      })
+      expect(prompts).toEqual([
+        {
+          sessionID: Session.ID.make("ses_test"),
+          text: "",
+          files: [{ uri: "data:image/png;base64,cG5n", name: "mcp-image-1.png" }],
+          delivery: "steer",
+        },
+      ])
+    }),
+  )
+
+  it.effect("MCP command surfaces prompt execution errors", () =>
+    Effect.gen(function* () {
+      const promptError = new Error("Cannot access a chrome-extension:// URL of different extension")
+      const { command } = yield* setupMcp({
+        messages: [],
+        promptError,
+      })
+      const error = yield* command
+        .execute({
+          name: "test:inspect",
+          invocation: { sessionID: Session.ID.make("ses_test"), prompt: { text: "" }, delivery: "steer" },
+        })
+        .pipe(Effect.flip)
+      expect(error.message).toBe(`MCP prompt test:inspect failed: ${promptError.message}`)
+    }),
+  )
+
+  it.effect("MCP command reports not found when the prompt result is missing", () =>
+    Effect.gen(function* () {
+      const { command } = yield* setupMcp({ messages: [], missing: true })
+      const error = yield* command
+        .execute({
+          name: "test:inspect",
+          invocation: { sessionID: Session.ID.make("ses_test"), prompt: { text: "" }, delivery: "steer" },
+        })
+        .pipe(Effect.flip)
+      expect(error.message).toBe("MCP prompt not found: test:inspect")
+    }),
+  )
+
+  it.effect("MCP retains existing text collection for roles, resources and audio", () =>
+    Effect.gen(function* () {
+      const { command, prompts } = yield* setupMcp({
+        messages: [
+          { role: "user", content: { type: "text", text: "  First" } },
+          {
+            role: "assistant",
+            content: { type: "resource", resource: { uri: "file:///context", text: "not inline text" } },
+          },
+          { role: "user", content: { type: "audio", mimeType: "audio/wav", data: "YXVkaW8=" } },
+          { role: "assistant", content: { type: "text", text: "Last  " } },
+        ],
+      })
+      const files = [{ uri: "file:///tmp/context.md" }]
+      yield* command.execute({
+        name: "test:inspect",
+        invocation: { sessionID: Session.ID.make("ses_test"), prompt: { text: "", files }, delivery: "steer" },
+      })
+      expect(prompts).toEqual([
+        { sessionID: Session.ID.make("ses_test"), text: "First\nnot inline text\n\nLast", files, delivery: "steer" },
+      ])
+    }),
+  )
 
   it.effect("registers built-in init and review commands", () =>
     Effect.gen(function* () {
@@ -258,6 +373,8 @@ describe("CommandPlugin.Plugin", () => {
 const setupMcp = Effect.fn(function* (input: {
   arguments?: Mcp.Prompt["arguments"]
   messages: Mcp.PromptResult["messages"]
+  promptError?: Error
+  missing?: boolean
 }) {
   const command = yield* Command.Service
   const server = Mcp.ServerName.make("test")
@@ -300,7 +417,9 @@ const setupMcp = Effect.fn(function* (input: {
           events.push("mcp.prompt")
           calls.push(request)
           yield* Effect.yieldNow
+          if (input.promptError) return yield* Effect.fail(input.promptError)
           events.push("mcp.result")
+          if (input.missing) return undefined
           return { server, name: "inspect", messages: input.messages }
         }),
     }),
