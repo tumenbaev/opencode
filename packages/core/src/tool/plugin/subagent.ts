@@ -1,6 +1,6 @@
 export * as SubagentTool from "./subagent.js"
 
-import { ToolFailure } from "@opencode/ai/effect"
+import { SystemPart, ToolFailure } from "@opencode/ai/effect"
 import type { Context } from "@opencode/plugin/effect/plugin"
 import type { SessionHooks } from "@opencode/plugin/effect/session"
 import { Effect, Predicate, Schema } from "effect"
@@ -222,6 +222,12 @@ export const Plugin = {
 
     const hook = (event: SessionHooks["context"]) =>
       Effect.gen(function* () {
+        if ((yield* sessions.get(event.sessionID).pipe(Effect.orDie)).parentID)
+          event.system.push(
+            SystemPart.make(
+              "Complete the assigned task before returning your final result. Run finite checks in the foreground, or wait for their results.",
+            ),
+          )
         const tool = event.tools[name]
         if (!tool) return
         const selected = yield* agents.resolve(event.agent)
