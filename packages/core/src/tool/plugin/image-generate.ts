@@ -380,6 +380,7 @@ export const Plugin = {
               )
               const id = `image_${Identifier.create(false)}`
               const notificationID = SessionMessage.ID.create()
+              const child = (yield* sessions.get(context.sessionID)).parentID !== undefined
               yield* jobs.start({
                 id,
                 notificationID,
@@ -395,8 +396,12 @@ export const Plugin = {
                 output: [
                   `Image job ${id} started in the background with ${ref}. It will be saved as ${stem} with the extension of its real format (${FORMAT_LIST}); the notice gives the exact path.${resolved.note ?? ""}`,
                   "You will be notified automatically when it finishes or fails.",
-                  "DO NOT sleep, poll, check whether the file exists, or request the same image again while it runs.",
-                  "Work on other tasks, or briefly tell the user what you started and end your response.",
+                  ...(child
+                    ? ["Do not request the same image again while it runs."]
+                    : [
+                        "DO NOT sleep, poll, check whether the file exists, or request the same image again while it runs.",
+                        "Work on other tasks, or briefly tell the user what you started and end your response.",
+                      ]),
                 ].join("\n"),
                 metadata: { path: stem, model: ref, jobID: id },
               }
