@@ -881,7 +881,7 @@ export const layer = (options?: Options) =>
               callID: call.part.id,
             })
             if (!info) return
-            const result = ShellTool.backgroundToolResult(info, wait)
+            const result = ShellTool.backgroundToolResult(info, !!(yield* store.get(sessionID))?.parentID, wait)
             if (!isReadonlyArrayNonEmpty(result.content)) return
             yield* bus.publish(SessionEvent.Tool.Success, {
               sessionID,
