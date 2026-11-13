@@ -2,13 +2,14 @@ export * as ShellTool from "./shell.js"
 
 import { ToolFailure } from "@opencode/ai/effect"
 import type { Context } from "@opencode/plugin/effect/plugin"
+import type { SessionHooks } from "@opencode/plugin/effect/session"
 import type { ShellCreateBefore } from "@opencode/plugin/effect/shell"
 import { ID } from "@opencode/schema/shell"
 import type { Shell as ShellSchema } from "@opencode/schema/shell"
 import { ShellPersistent } from "@opencode/schema/shell-persistent"
 import { Tool } from "@opencode/schema/tool"
 import path from "path"
-import { Clock, Deferred, Effect, Exit, Fiber, Option, PlatformError, Schema, Stream, Struct } from "effect"
+import { Clock, Deferred, Effect, Exit, Fiber, Option, PlatformError, Predicate, Schema, Stream, Struct } from "effect"
 import { Agent } from "../../agent.js"
 import { Bus } from "../../bus.js"
 import { CodeModeAgents } from "../../codemode/agents.js"
@@ -40,8 +41,8 @@ export const CODEMODE_MAX_TIMEOUT_MS = 2 * 60 * 60 * 1_000
 // How long a call the user interrupted waits for its stopped command to exit before settling with the output so far.
 const INTERRUPT_WAIT = "500 millis"
 
-export const BACKGROUND_INSTRUCTION =
-  "You will be notified automatically when the command finishes. The notification will include the command's output. Unless the user explicitly asks otherwise, DO NOT poll for completion, even if you need the final result to continue. Repeatedly sleeping and reading or searching the output file is polling, not useful work. You may read the current output if it lets you do useful work now, but do not repeatedly check it while waiting for the command to finish. Keep working on anything that does not depend on the result. If you have nothing else to do, end your response; you will be resumed automatically when the command finishes."
+const backgroundInstruction = (child: boolean) =>
+  `You will be notified automatically when the command finishes, with its output. ${child ? "Do not start another copy while it is running." : "Do not sleep, poll for completion, or start another copy while it is running."}`
 const OS =
   process.platform === "darwin"
     ? "macOS"
@@ -167,18 +168,18 @@ type Output = ReturnType<typeof ShellResult.output> & {
   pid?: number
 }
 
-const resultMessages = (output: Output, timeout?: number) => {
-  const notice = output.status === "running" ? BACKGROUND_INSTRUCTION : ShellResult.notice(output, timeout)
+const resultMessages = (output: Output, timeout?: number, child = false) => {
+  const notice = output.status === "running" ? backgroundInstruction(child) : ShellResult.notice(output, timeout)
   return [output.output || ShellResult.noOutput(output.exit), ...(notice ? [notice] : [])]
 }
 
-const toolResult = (output: Output, timeout?: number) => {
+const toolResult = (output: Output, timeout?: number, child = false) => {
   return {
     output: {
       ...Struct.omit(output, ["exit", "status", "timeout"]),
       exitCode: output.exit ?? null,
     },
-    content: resultMessages(output, timeout).map((text) => ({
+    content: resultMessages(output, timeout, child).map((text) => ({
       type: "text" as const,
       text,
     })),
@@ -350,7 +351,7 @@ const startJob = Effect.fnUntraced(function* (
 })
 
 /** The tool result of a call whose command moved to the background. */
-export const backgroundToolResult = (info: ShellSchema.Info) => {
+export const backgroundToolResult = (info: ShellSchema.Info, child = false) => {
   // Narrowed to what a backgrounded command reports, so it can be published as is.
   const metadata = {
     shellID: info.id,
@@ -359,7 +360,7 @@ export const backgroundToolResult = (info: ShellSchema.Info) => {
     ...(info.pid === undefined ? {} : { pid: info.pid }),
   }
   return {
-    content: [backgroundText(info), BACKGROUND_INSTRUCTION].map((text) => ({
+    content: [backgroundText(info), backgroundInstruction(child)].map((text) => ({
       type: "text" as const,
       text,
     })),
@@ -747,7 +748,11 @@ export const Plugin = {
               context.codemode === true && flags.current().codemode_shell_timeout.enabled,
             ),
           })
-        return toolResult(output, timeout.value)
+        const child =
+          output.status === "running"
+            ? !!Option.getOrUndefined(yield* sessions.get(context.sessionID).pipe(Effect.option))?.parentID
+            : false
+        return toolResult(output, timeout.value, child)
       }).pipe(
         // Shell spans, including the job that waits for a backgrounded command, name the call that started them.
         Effect.annotateSpans({
@@ -937,5 +942,30 @@ export const Plugin = {
         })
       })
       .pipe(Effect.orDie)
+
+    const hook = (event: SessionHooks["context"]) =>
+      Effect.gen(function* () {
+        const tool = event.tools[name]
+        if (!tool) return
+        const session = yield* sessions.get(event.sessionID).pipe(Effect.option)
+        if (!Option.getOrUndefined(session)?.parentID) return
+        const properties = tool.input.properties
+        if (!Predicate.isObject(properties) || !Predicate.isObject(properties.background)) return
+        const background = properties.background
+        if (typeof background.description !== "string") return
+        tool.input = {
+          ...tool.input,
+          properties: {
+            ...properties,
+            background: {
+              ...background,
+              description: background.description.replace(/ DO NOT poll for completion\.$/, ""),
+            },
+          },
+        }
+      })
+    yield* ctx.session.hook("context", hook)
+    yield* ctx.session.hook("compaction", hook)
+    yield* ctx.session.hook("generate", hook)
   }),
 }
