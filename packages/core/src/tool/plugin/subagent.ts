@@ -18,16 +18,23 @@ import { Flag } from "../../flag.js"
 
 export const name = "subagent"
 
-export const backgroundResult = (sessionID: SessionSchema.ID, join = false) => ({
+export const backgroundResult = (sessionID: SessionSchema.ID) => ({
   sessionID,
   status: "running" as const,
   output: [
-    join
-      ? `The subagent is working in the background (sessionID: ${sessionID}). You will receive a <background-result kind="subagent"> message when it goes idle.`
-      : `The subagent is working in the background (sessionID: ${sessionID}). You will receive a <background-result kind="subagent"> message when it goes idle, and again after each later round of work.`,
+    `The subagent is working in the background (sessionID: ${sessionID}). You will receive a <background-result kind="subagent"> message when it goes idle.`,
     "DO NOT sleep, poll, proactively check on its progress, or duplicate this subagent's work.",
     "Work on non-overlapping tasks, or briefly tell the user what you launched and end your response.",
     "To send it follow-ups or change its instructions while it runs, call subagent again with this sessionID.",
+  ].join("\n"),
+})
+
+const completedResult = (sessionID: SessionSchema.ID) => ({
+  sessionID,
+  status: "completed" as const,
+  output: [
+    `The subagent finished its current turn (sessionID: ${sessionID}). Results arrive in <background-result kind="subagent"> messages. Reports list any background work still running, and later reports arrive when that work finishes.`,
+    "To send a follow-up, call subagent again with this sessionID.",
   ].join("\n"),
 })
 
@@ -45,18 +52,20 @@ export const Input = Schema.Struct({
 
 export const Output = Schema.Struct({
   sessionID: SessionSchema.ID,
-  status: Schema.Literal("running"),
+  status: Schema.Literals(["completed", "running"]),
   output: Schema.String,
 })
 export const description = (join = false) =>
   [
     "Use it to delegate discrete pieces of work. Always provide highly detailed task description with comprehensive context and out of scope items. Subagent starts with NO context: it knows only what you put in the prompt.",
-    join
-      ? 'Subagents always run in the background: the call returns immediately with a sessionID, and you receive a `<background-result kind="subagent">` message when the child goes idle.'
-      : 'Subagents always run in the background: the call returns immediately with a sessionID, and you receive a `<background-result kind="subagent">` message each time the child goes idle, including after later work.',
-    "Keep working on non-overlapping tasks, or briefly tell the user what you launched and end your response. Do not sleep, poll, or proactively check on the child's progress.",
-    "Pass the returned sessionID to continue that specific child conversation. A follow-up to a running child joins its current run.",
-  ].join("\n")
+    ...(join
+      ? [
+          'Subagents always run in the background: the call returns immediately with a sessionID, and you receive a `<background-result kind="subagent">` message when the child goes idle.',
+          "Keep working on non-overlapping tasks, or briefly tell the user what you launched and end your response. Do not sleep, poll, or proactively check on the child's progress.",
+          "Pass the returned sessionID to continue that specific child conversation. A follow-up to a running child joins its current run.",
+        ]
+      : ["Each call waits for the child's current turn to finish; launch independent calls in parallel."]),
+  ].join(join ? "\n" : " ")
 
 export const Plugin = {
   id: "opencode.tool.subagent",
@@ -197,7 +206,20 @@ export const Plugin = {
                 description: input.description,
               }
               yield* subagents.start(recovery)
-              return backgroundResult(child.id, flags.current().subagent_join.enabled)
+              // Join mode can hold a Job open across idle turns (even for queued descendant input).
+              if (flags.current().subagent_join.enabled) return backgroundResult(child.id)
+              // Tool calls run concurrently; joining each child here holds the next parent model step
+              // until the whole batch settles. Keep durable result delivery in the existing report path.
+              const waiting = jobs.wait({ id: child.id })
+              if (context.cancel) {
+                const stopped = yield* Effect.raceFirst(
+                  waiting.pipe(Effect.as(false)),
+                  context.cancel.pipe(Effect.as(true)),
+                )
+                // Cancel outside the race: cancel resolves the job's waiters before stopping its work.
+                if (stopped) yield* jobs.cancel(child.id)
+              } else yield* waiting
+              return completedResult(child.id)
             }).pipe(
               Effect.map((output) => ({
                 output,

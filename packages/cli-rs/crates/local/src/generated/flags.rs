@@ -34,6 +34,7 @@ pub const FLAGS: &[&str] = &[
 pub const OPT_IN_ONLY: &[&str] = &[
     "todo",
     "model_speeds",
+    "subagent_join",
 ];
 
 /// Flags that stay off outside local and dev builds, whatever turns them on.
