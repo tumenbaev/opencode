@@ -1618,18 +1618,8 @@ describe("Code Mode scripts across a graceful restart", () => {
         )
         const [agentChild] = (yield* sessions.list({ parentID: session.id })).data
         if (agentChild === undefined) return yield* Effect.die(new Error("agent() started no child"))
-        yield* waitFor(() =>
-          sessions.context(agentChild.id).pipe(
-            Effect.orDie,
-            Effect.map((messages) =>
-              messages.some(
-                (message) =>
-                  message.type === "assistant" &&
-                  message.content.some((part) => part.type === "text" && part.text.includes("child interim")),
-              ),
-            ),
-          ),
-        )
+        // Fork: the child is still inside its waiting subagent call when the server stops.
+        expect(childTurns).toBe(1)
         const parentRun = (yield* toolParts(sessions, session.id)).flatMap((part) => {
           if (part.name !== "execute" || part.state.status !== "running") return []
           const data = part.state.data as { runID?: unknown } | undefined
