@@ -28,7 +28,7 @@ import { createDebouncedSignal } from "../../util/signal"
 import { type DiffSource, useConfig } from "../../config"
 import { locationKey } from "../../context/data"
 import { useTheme, useThemes } from "../../context/theme"
-import { PatchDiff, type PatchDiffRef } from "../../component/patch-diff"
+import { PatchDiff, reviewDiffColors, type PatchDiffRef } from "../../component/patch-diff"
 import {
   allExpandedFileTreeDirectories,
   buildFileTree,
@@ -1089,13 +1089,13 @@ export function DiffViewerContent(props: {
                                 <Match when={!(mode() === "committed" && image()) && entry.file.patch}>
                                   {(patch) => (
                                     <PatchDiff
+                                      {...reviewDiffColors(theme)}
                                       ref={(component) => {
                                         patchDiffByFileIndex.set(entry.fileIndex, component)
                                         onCleanup(() => patchDiffByFileIndex.delete(entry.fileIndex))
                                       }}
                                       diff={patch()}
                                       scroll={() => scroll}
-                                      hunkFg={theme.diff.text.hunkHeader}
                                       view={entry.file.status === "modified" ? view() : "unified"}
                                       filetype={filetype(entry.file.file)}
                                       syntaxStyle={currentSyntax()}
@@ -1103,16 +1103,6 @@ export function DiffViewerContent(props: {
                                       gutterPadding={compact() ? 1 : 0}
                                       width="100%"
                                       wrapMode="char"
-                                      fg={theme.text.base}
-                                      addedBg={theme.diff.background.added}
-                                      removedBg={theme.diff.background.removed}
-                                      contextBg={theme.diff.background.context}
-                                      addedSignColor={theme.diff.highlight.added}
-                                      removedSignColor={theme.diff.highlight.removed}
-                                      lineNumberFg={theme.diff.lineNumber.text}
-                                      lineNumberBg={theme.diff.background.context}
-                                      addedLineNumberBg={theme.diff.lineNumber.background.added}
-                                      removedLineNumberBg={theme.diff.lineNumber.background.removed}
                                     />
                                   )}
                                 </Match>

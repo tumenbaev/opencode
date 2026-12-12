@@ -1385,6 +1385,48 @@ test("split diff filler keeps the full card background", async () => {
   }
 })
 
+test.each([80, 160])("diff row backgrounds blend with the card at %i columns", async (width) => {
+  const viewer = await renderDiffViewer(
+    [
+      {
+        file: "example.txt",
+        status: "modified",
+        additions: 1,
+        deletions: 1,
+        patch: "--- a/example.txt\n+++ b/example.txt\n@@ -1,2 +1,2 @@\n context line\n-removed line\n+added line\n",
+      },
+    ],
+    { width },
+  )
+  try {
+    await viewer.app.waitForFrame((frame) => frame.includes("added line") && frame.includes("removed line"))
+    const diff = findDiffs(viewer.app.renderer.root)[0]
+    expect(diff.view).toBe(width === 80 ? "unified" : "split")
+    const frame = viewer.app.captureSpans()
+    const row = (y: number) =>
+      frame.lines[y].spans
+        .flatMap((span) => Array.from({ length: span.width }, () => span))
+        .slice(diff.x, diff.x + diff.width)
+    const card = row(diff.y - 1)[0].bg
+    const changed = row(diff.y + 1)
+    const added = diff.view === "split" ? changed.slice(Math.floor(diff.width / 2)) : row(diff.y + 2)
+    const contextBg = row(diff.y).find((span) => span.text.includes("context line"))!.bg
+    const removedBg = changed.find((span) => span.text.includes("removed line"))!.bg
+    const minus = changed.find((span) => span.text.includes("-"))!
+    const plus = added.find((span) => span.text.includes("+"))!
+
+    expect(contextBg).not.toEqual(card)
+    expect(removedBg).not.toEqual(card)
+    expect(removedBg).not.toEqual(contextBg)
+    expect(minus.bg).toEqual(removedBg)
+    for (const cell of added) expect(cell.bg).toEqual(card)
+    expect(plus.fg).not.toEqual(card)
+    expect(minus.fg).not.toEqual(plus.fg)
+  } finally {
+    viewer.app.renderer.destroy()
+  }
+})
+
 test.each(["patch", "image", "fallback"] as const)(
   "reviewing collapses a %s body and unmarking reopens it",
   async (kind) => {
