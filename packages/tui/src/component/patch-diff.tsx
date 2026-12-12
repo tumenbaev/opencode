@@ -4,6 +4,7 @@ import {
   CodeRenderable,
   DiffRenderable,
   getTreeSitterClient,
+  RGBA,
   type ColorInput,
   type DiffGutterOptions,
   type OnHighlightCallback,
@@ -11,6 +12,7 @@ import {
   type ScrollBoxRenderable,
   type SimpleHighlight,
 } from "@opentui/core"
+import type { ResolvedThemeTokens } from "@opencode/theme/tui"
 import type { JSX } from "@opentui/solid"
 import { useRenderer } from "@opentui/solid"
 import { batch, createMemo, createSignal, For, onCleanup, Show, splitProps } from "solid-js"
@@ -32,6 +34,25 @@ type Props = Omit<JSX.IntrinsicElements["diff"], "diff" | "lineNumberBg" | "ref"
   scroll?: () => ScrollBoxRenderable | undefined
   /** Extra gutter columns before the line numbers, painted in each row's color. */
   gutterPadding?: number
+}
+
+export function reviewDiffColors(theme: ResolvedThemeTokens) {
+  const neutral = theme.text.base
+  const removed = theme.diff.highlight.removed
+  const removedBg = RGBA.fromValues(removed.r, removed.g, removed.b, 0.14)
+  return {
+    fg: neutral,
+    hunkFg: theme.diff.text.hunkHeader,
+    addedBg: "transparent",
+    contextBg: RGBA.fromValues(neutral.r, neutral.g, neutral.b, 0.1),
+    removedBg,
+    removedLineNumberBg: removedBg,
+    addedSignColor: theme.diff.highlight.added,
+    removedSignColor: removed,
+    lineNumberFg: theme.diff.lineNumber.text,
+    // OpenTUI also uses this for blank split-side padding.
+    lineNumberBg: "transparent",
+  }
 }
 
 export function PatchDiff(props: Props) {
