@@ -23,7 +23,7 @@ import { useSessionLinks } from "../../ui/session-link"
 import { useInlineMath } from "../../ui/inline-math"
 import { useTuiPaths, useTuiTerminalEnvironment } from "../../context/runtime"
 import { Spinner, SPINNER_FRAMES } from "../../component/spinner"
-import { PatchDiff } from "../../component/patch-diff"
+import { PatchDiff, reviewDiffColors } from "../../component/patch-diff"
 import { useTheme, useThemes } from "../../context/theme"
 import {
   BoxRenderable,
@@ -3973,24 +3973,14 @@ function Edit(props: ToolProps) {
           <BlockTool path={{ label: "← Edit", value: pathFormatter.format(path()) }} part={props.part}>
             <box paddingLeft={1} paddingRight={1}>
               <PatchDiff
+                {...reviewDiffColors(theme)}
                 diff={item().patch}
-                hunkFg={theme.diff.text.hunkHeader}
                 view={view()}
                 filetype={filetype(path())}
                 syntaxStyle={syntax()}
                 showLineNumbers={true}
                 width="100%"
                 wrapMode={ctx.diffWrapMode()}
-                fg={theme.text.base}
-                addedBg={theme.diff.background.added}
-                removedBg={theme.diff.background.removed}
-                contextBg={theme.diff.background.context}
-                addedSignColor={theme.diff.highlight.added}
-                removedSignColor={theme.diff.highlight.removed}
-                lineNumberFg={theme.diff.lineNumber.text}
-                lineNumberBg={theme.diff.background.context}
-                addedLineNumberBg={theme.diff.lineNumber.background.added}
-                removedLineNumberBg={theme.diff.lineNumber.background.removed}
               />
             </box>
             <Diagnostics diagnostics={props.metadata.diagnostics} filePath={stringValue(props.input.path) ?? ""} />
@@ -4266,24 +4256,14 @@ function PatchedFiles(props: { files: ReturnType<typeof parseScriptChanges>; par
             >
               <box paddingLeft={1} paddingRight={1}>
                 <PatchDiff
+                  {...reviewDiffColors(theme)}
                   diff={file().patch}
-                  hunkFg={theme.diff.text.hunkHeader}
                   view={view()}
                   filetype={filetype(file().relativePath)}
                   syntaxStyle={syntax()}
                   showLineNumbers={true}
                   width="100%"
                   wrapMode={ctx.diffWrapMode()}
-                  fg={theme.text.base}
-                  addedBg={theme.diff.background.added}
-                  removedBg={theme.diff.background.removed}
-                  contextBg={theme.diff.background.context}
-                  addedSignColor={theme.diff.highlight.added}
-                  removedSignColor={theme.diff.highlight.removed}
-                  lineNumberFg={theme.diff.lineNumber.text}
-                  lineNumberBg={theme.diff.background.context}
-                  addedLineNumberBg={theme.diff.lineNumber.background.added}
-                  removedLineNumberBg={theme.diff.lineNumber.background.removed}
                 />
               </box>
             </Show>
