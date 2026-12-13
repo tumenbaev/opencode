@@ -17,6 +17,7 @@ import { SessionMessageTable } from "./sql.js"
 interface BoundaryInput {
   readonly sessionID: SessionSchema.ID
   readonly messageID: SessionMessage.ID
+  readonly files?: boolean
 }
 
 export const stage = Effect.fn("SessionRevert.stage")(function* (input: {
@@ -31,17 +32,21 @@ export const stage = Effect.fn("SessionRevert.stage")(function* (input: {
   const bus = yield* Bus.Service
 
   return yield* Effect.gen(function* () {
-    const next = yield* plan(database.db, { sessionID: input.session.id, messageID: input.messageID })
+    const next = yield* plan(database.db, {
+      sessionID: input.session.id,
+      messageID: input.messageID,
+      files: input.files,
+    })
     if (input.beforeRestore !== undefined) yield* input.beforeRestore
     const snapshot = yield* Snapshot.Service
-    const original = input.session.revert?.snapshot ?? (yield* snapshot.capture())
+    const original = input.files ? (input.session.revert?.snapshot ?? (yield* snapshot.capture())) : undefined
     const restore = new Map<RelativePath, Snapshot.ID>()
     if (original) {
       for (const file of input.session.revert?.files ?? []) restore.set(RelativePath.make(file.file), original)
     }
-    if (input.files !== false) for (const [file, tree] of next) restore.set(file, tree)
+    for (const [file, tree] of next) restore.set(file, tree)
     if (restore.size) yield* snapshot.restore({ files: restore })
-    const paths = input.files === false ? [] : Array.from(next.keys())
+    const paths = Array.from(next.keys())
     const files = original
       ? yield* snapshot.diff({ from: original, to: (yield* snapshot.capture()) ?? original, paths })
       : []
@@ -91,6 +96,8 @@ const plan = Effect.fn("SessionRevert.plan")(function* (db: Database.Interface["
     .get()
     .pipe(Effect.orDie)
   if (!boundary) return yield* new MessageNotFoundError(input)
+  const files = new Map<RelativePath, Snapshot.ID>()
+  if (!input.files) return files
   const rows = yield* db
     .select()
     .from(SessionMessageTable)
@@ -104,7 +111,6 @@ const plan = Effect.fn("SessionRevert.plan")(function* (db: Database.Interface["
     .orderBy(asc(SessionMessageTable.seq))
     .all()
     .pipe(Effect.orDie)
-  const files = new Map<RelativePath, Snapshot.ID>()
   for (const row of rows) {
     const message = SessionHistory.decodeMessageRowSync(row)
     if (message.type !== "assistant" || !message.snapshot?.start) continue

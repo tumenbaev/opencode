@@ -14,9 +14,7 @@ pub fn show(tui: &Tui, session: SessionID, message: String) {
         SelectOption::new("Jump to", "message.jump")
             .description("view message in session")
             .on_select(|dialogs| dialogs.clear()),
-        SelectOption::new("Revert", "session.revert")
-            .description("undo messages and file changes")
-            .on_select(action(revert)),
+        SelectOption::new("Revert", "session.revert").description("undo messages").on_select(action(revert)),
         SelectOption::new("Copy", "message.copy").description("message text to clipboard").on_select(action(copy)),
         SelectOption::new("Fork", "session.fork").description("create a new session").on_select(action(fork)),
     ];
