@@ -38,8 +38,8 @@ const unsafeCSS = `
     color-mix(in lab, var(--diffs-bg) 95%, var(--diffs-mixer))
   );
   --diffs-bg-addition-emphasis-override: light-dark(
-    rgb(from var(--v2-green-600) r g b / 0.2),
-    rgb(from var(--v2-green-600) r g b / 0.4)
+    rgb(from var(--v2-green-600) r g b / 0.12),
+    rgb(from var(--v2-green-600) r g b / 0.2)
   );
   --diffs-bg-deletion-emphasis-override: light-dark(
     rgb(from var(--v2-red-600) r g b / 0.2),
@@ -58,15 +58,9 @@ const unsafeCSS = `
 
 [data-diff],
 [data-file] {
-  --diffs-bg-deletion-override: light-dark(
-    rgb(from var(--v2-red-600) r g b / 0.05),
-    rgb(from var(--v2-red-600) r g b / 0.1)
-  );
+  --diffs-bg-deletion-override: rgb(from var(--v2-red-600) r g b / 0.14);
   --diffs-bg-deletion-number-override: var(--diffs-bg-deletion-override);
-  --diffs-bg-addition-override: var(
-    --opencode-diffs-addition-bg,
-    light-dark(rgb(from var(--v2-green-600) r g b / 0.05), rgb(from var(--v2-green-800) r g b / 0.1))
-  );
+  --diffs-bg-addition-override: var(--opencode-diffs-addition-bg, transparent);
   --diffs-bg-addition-number-override: var(--diffs-bg-addition-override);
   --diffs-selection-base: var(--v2-background-bg-accent);
   --diffs-selection-number-fg: var(--v2-text-text-accent);
@@ -140,6 +134,10 @@ const unsafeCSS = `
 [data-background] [data-column-number] {
   --mix-light: 88%;
   --mix-dark: 80%;
+}
+
+[data-diff] :is([data-line-type='context'], [data-line-type='context-expanded']) {
+  --diffs-computed-diff-line-bg: rgb(from var(--v2-text-text-base) r g b / 0.1);
 }
 
 /* Changed-row overrides are final translucent fills, so Pierre must not blend them into the background again. */
