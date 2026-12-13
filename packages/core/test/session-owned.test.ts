@@ -730,7 +730,7 @@ describe("Session-owned handles", () => {
       const handle = fixture.sessions.forSession(sessionID)
       const boundary = yield* handle.synthetic({ text: "Revert boundary", resume: false })
       yield* SessionInbox.promote(fixture.db, fixture.bus, sessionID, "steer")
-      yield* handle.revert.stage({ messageID: boundary.id, files: false })
+      yield* handle.revert.stage({ messageID: boundary.id, files: true })
       const destination = Location.Ref.make({ directory: AbsolutePath.make("/project/moved") })
       yield* fixture.bus.publish(SessionEvent.Moved, {
         sessionID,
@@ -739,7 +739,7 @@ describe("Session-owned handles", () => {
         subpath: RelativePath.make("moved"),
       })
 
-      yield* handle.revert.stage({ messageID: boundary.id, files: false })
+      yield* handle.revert.stage({ messageID: boundary.id, files: true })
       yield* handle.revert.clear()
 
       expect(captures).toEqual([source, destination])
@@ -776,7 +776,7 @@ describe("SessionPrompt preparation", () => {
 })
 
 describe("SessionRevert operations", () => {
-  it.live("captures snapshots when staging and restores them when clearing", () =>
+  it.live("captures and restores snapshots only when file restoration is requested", () =>
     Effect.gen(function* () {
       const calls: string[] = []
       const fixture = yield* setup({
@@ -803,7 +803,10 @@ describe("SessionRevert operations", () => {
       yield* SessionInbox.promote(fixture.db, fixture.bus, sessionID, "steer")
       expect(calls).toEqual([])
       const session = yield* handle.get()
-      yield* SessionRevert.stage({ session, messageID: boundary.id, files: false }).pipe(
+      yield* handle.revert.stage({ messageID: boundary.id })
+      yield* handle.revert.clear()
+      expect(calls).toEqual([])
+      yield* SessionRevert.stage({ session, messageID: boundary.id, files: true }).pipe(
         Effect.provideService(Instance.Service, fixture.instances),
       )
       expect(calls).toEqual(["capture", "capture", "diff"])
