@@ -413,7 +413,52 @@ describe("SessionModelRequest HTTP hooks", () => {
   )
 })
 
+describe("SessionModelRequest Astra output guidance", () => {
+  it.effect("appends the rule only to openai/gpt-6.3-astra turns in main and child sessions", () =>
+    Effect.gen(function* () {
+      const custom = SystemPart.make("Custom system prompt")
+      const instructions = SystemPart.make("Project instructions")
+      const guidance = "In user-facing output, no bold opening labels or Markdown tables."
+      const hooks = yield* PluginHooks.Service
+      yield* hooks.register("session", "context", (event) =>
+        Effect.sync(() => {
+          event.system.push(instructions)
+        }),
+      )
+      const requests = yield* SessionModelRequest.Service.pipe(Effect.provide(SessionModelRequest.layer))
+      const child = Session.Info.make({ ...session, id: Session.ID.make("ses_child"), parentID: session.id })
+      const cases = [
+        ["openai", "gpt-6.3-astra", session, true],
+        ["openai", "gpt-6.3-astra", child, true],
+        ["opencode", "gpt-6.3-astra", session, false],
+        ["openai", "gpt-6.3-astra-fast", session, false],
+        ["openai", "gpt-6.2-astra", session, false],
+        ["openai", "gpt-astra-latest", session, false],
+      ] as const
+      for (const [provider, id, target, matches] of cases) {
+        const selected = SessionRunnerModel.resolved(languageModel({ provider, id, api: model.model.api }), model)
+        for (const kind of KINDS) {
+          const prepared = yield* requests[kind]({
+            session: target,
+            agent: Agent.ID.make(target.parentID ? "general" : "build"),
+            model: selected,
+            system: [custom],
+            messages: [],
+          })
+          expect(prepared.request.system.map((part) => part.text)).toEqual([
+            custom.text,
+            ...(kind === "primary" ? [instructions.text] : []),
+            ...(kind === "primary" && matches ? [guidance] : []),
+          ])
+        }
+      }
+    }).pipe(Effect.provideService(SessionModelTransport.Service, transport)),
+  )
+})
+
 describe("SessionModelRequest Code Mode parallel guidance", () => {
+  // The fork's short default prompt omits this line; custom prompts can still supply it.
+  const parallelPrompt = `Tool guidance:\n${SessionSystemPrompt.PARALLEL_TOOLS_LINE}`
   const makeTools = (names: ReadonlyArray<string>) => ({
     definitions: names.map(
       (name) =>
@@ -429,7 +474,7 @@ describe("SessionModelRequest Code Mode parallel guidance", () => {
   it.effect("replaces only the parallel line when full_codemode is on and execute is offered", () =>
     Effect.gen(function* () {
       const requests = yield* SessionModelRequest.Service.pipe(Effect.provide(SessionModelRequest.layer))
-      const base = SessionSystemPrompt.make(["execute", "subagent"])
+      const base = parallelPrompt
       const instructions = SystemPart.make(`Instructions note: ${SessionSystemPrompt.PARALLEL_TOOLS_LINE}`)
       const inputSystem = [SystemPart.make(base), instructions]
 
@@ -480,7 +525,7 @@ describe("SessionModelRequest Code Mode parallel guidance", () => {
           }),
         )
         const requests = yield* SessionModelRequest.Service.pipe(Effect.provide(SessionModelRequest.layer))
-        const defaultBase = SessionSystemPrompt.make(["execute"])
+        const defaultBase = parallelPrompt
         const rendered = SessionSystemPrompt.render(template, ["execute"])
         const familyBase = mode === "append" ? `${defaultBase}\n\n${rendered}` : rendered
 
@@ -509,7 +554,7 @@ describe("SessionModelRequest Code Mode parallel guidance", () => {
   it.effect("keeps the original line when full_codemode is off", () =>
     Effect.gen(function* () {
       const requests = yield* SessionModelRequest.Service.pipe(Effect.provide(SessionModelRequest.layer))
-      const base = SessionSystemPrompt.make(["execute", "subagent"])
+      const base = parallelPrompt
 
       const prepared = yield* requests.primary({
         session,
@@ -534,7 +579,7 @@ describe("SessionModelRequest Code Mode parallel guidance", () => {
       const hooks = yield* PluginHooks.Service
       const requests = yield* SessionModelRequest.Service.pipe(Effect.provide(SessionModelRequest.layer))
 
-      const directBase = SessionSystemPrompt.make(["read", "shell"])
+      const directBase = parallelPrompt
       const withoutExecute = yield* requests.primary({
         session,
         agent: Agent.ID.make("build"),
@@ -550,7 +595,7 @@ describe("SessionModelRequest Code Mode parallel guidance", () => {
           delete event.tools.execute
         }),
       )
-      const hookRemovedBase = SessionSystemPrompt.make(["execute", "subagent"])
+      const hookRemovedBase = parallelPrompt
       const hookRemoved = yield* requests.primary({
         session,
         agent: Agent.ID.make("build"),
