@@ -34,7 +34,7 @@ export function DialogMessage(props: { messageID: string; sessionID: string }) {
         {
           title: "Revert",
           value: "session.revert",
-          description: "undo messages and file changes",
+          description: "undo messages",
           onSelect: (dialog) => {
             const value = message()
             const { sessionID, messageID } = props
