@@ -604,7 +604,11 @@ export const layer = Layer.effect(
       const hasExecute = tracked
         ? tracked.tools.some((t) => t.name === "execute")
         : Array.from(hooked.values()).some((t) => t.name === "execute")
-      const system = fullCodeMode && hasExecute ? replaceCodeModeParallel(shaped.system) : shaped.system
+      const baseSystem = fullCodeMode && hasExecute ? replaceCodeModeParallel(shaped.system) : shaped.system
+      const system =
+        kind === "primary" && model.ref.providerID === "openai" && model.ref.id === "gpt-6.3-astra"
+          ? [...baseSystem, SystemPart.make("In user-facing output, no bold opening labels or Markdown tables.")]
+          : baseSystem
       const entries = Object.entries(shaped.options)
       const generation = Object.fromEntries(
         entries.filter(([k]) => Object.hasOwn(GenerationOptions.fields, k)),
