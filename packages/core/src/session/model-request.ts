@@ -525,10 +525,14 @@ export const layer = Layer.effect(
         }),
       )
       const fullCodeMode = flags !== undefined && (yield* flags.enabled("full_codemode"))
-      const system =
+      const baseSystem =
         fullCodeMode && Array.from(hooked.values()).some((t) => t.name === "execute")
           ? replaceCodeModeParallel(shaped.system)
           : shaped.system
+      const system =
+        kind === "primary" && model.ref.providerID === "openai" && model.ref.id === "gpt-6.3-astra"
+          ? [...baseSystem, SystemPart.make("In user-facing output, no bold opening labels or Markdown tables.")]
+          : baseSystem
       const entries = Object.entries(shaped.options)
       const generation = Object.fromEntries(
         entries.filter(([k]) => Object.hasOwn(GenerationOptions.fields, k)),
