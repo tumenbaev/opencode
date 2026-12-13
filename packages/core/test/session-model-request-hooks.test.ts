@@ -413,6 +413,49 @@ describe("SessionModelRequest HTTP hooks", () => {
   )
 })
 
+describe("SessionModelRequest Astra output guidance", () => {
+  it.effect("appends the rule only to openai/gpt-6.3-astra turns in main and child sessions", () =>
+    Effect.gen(function* () {
+      const custom = SystemPart.make("Custom system prompt")
+      const instructions = SystemPart.make("Project instructions")
+      const guidance = "In user-facing output, no bold opening labels or Markdown tables."
+      const hooks = yield* PluginHooks.Service
+      yield* hooks.register("session", "context", (event) =>
+        Effect.sync(() => {
+          event.system.push(instructions)
+        }),
+      )
+      const requests = yield* SessionModelRequest.Service.pipe(Effect.provide(SessionModelRequest.layer))
+      const child = Session.Info.make({ ...session, id: Session.ID.make("ses_child"), parentID: session.id })
+      const cases = [
+        ["openai", "gpt-6.3-astra", session, true],
+        ["openai", "gpt-6.3-astra", child, true],
+        ["opencode", "gpt-6.3-astra", session, false],
+        ["openai", "gpt-6.3-astra-fast", session, false],
+        ["openai", "gpt-6.2-astra", session, false],
+        ["openai", "gpt-astra-latest", session, false],
+      ] as const
+      for (const [provider, id, target, matches] of cases) {
+        const selected = SessionRunnerModel.resolved(languageModel({ provider, id, api: model.model.api }), model)
+        for (const kind of KINDS) {
+          const prepared = yield* requests[kind]({
+            session: target,
+            agent: Agent.ID.make(target.parentID ? "general" : "build"),
+            model: selected,
+            system: [custom],
+            messages: [],
+          })
+          expect(prepared.request.system.map((part) => part.text)).toEqual([
+            custom.text,
+            ...(kind === "primary" ? [instructions.text] : []),
+            ...(kind === "primary" && matches ? [guidance] : []),
+          ])
+        }
+      }
+    }).pipe(Effect.provideService(SessionModelTransport.Service, transport)),
+  )
+})
+
 describe("SessionModelRequest Code Mode parallel guidance", () => {
   const makeTools = (names: ReadonlyArray<string>) => ({
     definitions: names.map(
