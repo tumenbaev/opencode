@@ -22,6 +22,7 @@ import type {
 } from "./adapter"
 import { buildPromptRequest, commentMentions, noteComment, quoteComment } from "./request"
 import { getDirectory, getFilename } from "@opencode/util/path"
+import { MOBILE } from "@/runtime/platform/layout"
 import { setCursorPosition } from "./editor/dom"
 import { blobDataUrl, resolveBlobUrl } from "@/runtime/persistence/drafts"
 import type { ModelSelection } from "@/providers/models/selection"
@@ -594,7 +595,7 @@ function clearComposer(input: ComposerSubmitInput, draft: CapturedDraft, kind: S
   target.mode.set("normal")
   input.closePopover()
 
-  if (window.matchMedia("(max-width: 767px)").matches) input.editor()?.blur()
+  if (window.matchMedia(MOBILE).matches) input.editor()?.blur()
 
   return { cleared, following, edited: !!following } satisfies ClearedComposer
 }

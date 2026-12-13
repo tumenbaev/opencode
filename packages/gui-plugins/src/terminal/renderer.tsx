@@ -232,7 +232,7 @@ const setup: Plugin.Setup<typeof Terminal> = (ctx) => {
         return ctx.t("tab.title")
       },
       order: 30,
-      kind: "menu",
+      kind: "tab",
       icon: "terminal",
       cached: true,
     },

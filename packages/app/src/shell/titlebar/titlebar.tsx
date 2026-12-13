@@ -35,7 +35,7 @@ import {
 } from "@/shell/navigation/sidebar"
 import { NavigationTabs } from "@/shell/navigation/tabs"
 import { makeEventListener } from "@solid-primitives/event-listener"
-import { createMediaQuery } from "@solid-primitives/media"
+import { createMobile } from "@/runtime/platform/layout"
 import { readSessionTabsRemovedDetail, SESSION_TABS_REMOVED_EVENT } from "@/shell/titlebar/session-events"
 import { useGlobal } from "@/runtime/server/runtime"
 import { ServerConnection, useServers } from "@/runtime/server/registry"
@@ -86,10 +86,6 @@ const windowsControlsBaseWidth = 138 // 3 native Windows caption buttons at 46px
 
 const macTrafficLightsBaseWidth = 74
 
-// iOS blurs page content just below the status bar in Home Screen web apps, so with a top safe area the phone
-// titlebar row stays 16px clear of it, as ChatGPT's phone header does. Without one, 8px matches the content gap below.
-const mobileTopClearance = "max(8px, min(16px, env(safe-area-inset-top, 0px) * 1000))"
-
 export function Titlebar(props: { verticalTabs?: { mount?: HTMLElement } }) {
   const platform = usePlatform()
   const command = useCommand()
@@ -100,7 +96,7 @@ export function Titlebar(props: { verticalTabs?: { mount?: HTMLElement } }) {
   const openSettings = useSettingsDialog()
   const dialog = useDialog()
   const location = useLocation()
-  const mobile = createMediaQuery("(max-width: 767px)")
+  const mobile = createMobile()
   const bottom = createMemo(() => mobile() && settings.general.mobileTitlebarPosition() === "bottom")
   const mobileTop = createMemo(() => platform.platform === "web" && mobile() && !bottom())
 
@@ -198,7 +194,10 @@ export function Titlebar(props: { verticalTabs?: { mount?: HTMLElement } }) {
       data-focus-scope
       hidden={hideVerticalTitlebar()}
       classList={{
-        "shrink-0 relative flex flex-row h-9 bg-v2-background-bg-deep overflow-visible": true,
+        "shrink-0 flex flex-row h-9 bg-v2-background-bg-deep overflow-visible": true,
+        // iOS Home Screen apps can extend an opaque sticky header's color behind the status bar instead of blurring it.
+        "sticky top-0": mobileTop(),
+        relative: !mobileTop(),
         "order-last": bottom(),
       }}
       style={{
@@ -207,14 +206,10 @@ export function Titlebar(props: { verticalTabs?: { mount?: HTMLElement } }) {
             ? bottom()
               ? "calc(28px + max(8px, var(--shell-safe-area-bottom, var(--safe-area-inset-bottom, env(safe-area-inset-bottom, 0px)))))"
               : mobileTop()
-                ? `calc(28px + ${mobileTopClearance} + env(safe-area-inset-top, 0px))`
+                ? "calc(32px + env(safe-area-inset-top, 0px))"
                 : "calc(28px + max(8px, env(safe-area-inset-top, 0px)))"
             : undefined,
-        "padding-top": bottom()
-          ? "0px"
-          : mobileTop()
-            ? `calc(${mobileTopClearance} + env(safe-area-inset-top, 0px))`
-            : "env(safe-area-inset-top, 0px)",
+        "padding-top": bottom() ? "0px" : "env(safe-area-inset-top, 0px)",
         // A docked composer touch bar below takes over the safe area.
         "padding-bottom": bottom()
           ? "var(--shell-safe-area-bottom, var(--safe-area-inset-bottom, env(safe-area-inset-bottom, 0px)))"
@@ -573,6 +568,13 @@ export function Titlebar(props: { verticalTabs?: { mount?: HTMLElement } }) {
               }
 
               return [
+                mobile() && {
+                  id: "tab.openDrawer",
+                  category: "tab",
+                  title: "",
+                  hidden: true,
+                  onSelect: () => dispatchMobileTabs({ type: "drawer.changed", open: true }),
+                },
                 {
                   ...newTabCommand,
                   category: "tab",
@@ -873,7 +875,6 @@ export function Titlebar(props: { verticalTabs?: { mount?: HTMLElement } }) {
                                 <Show when={preparing() || currentStatus.loading()}>
                                   <ActivityRing />
                                 </Show>
-                                <span class="shrink-0 text-v2-text-text-muted">{tabs.visible.length}</span>
                               </MobileDrawerTrigger>
                               <MobileDrawerContent>
                                 <MobileDrawerLabel class="sr-only">{language.t("titlebar.tabs")}</MobileDrawerLabel>

@@ -1,6 +1,6 @@
 import { createEffect, createMemo, on, onMount, Show } from "solid-js"
 import { createStore } from "solid-js/store"
-import { createMediaQuery } from "@solid-primitives/media"
+import { createMobile } from "@/runtime/platform/layout"
 import { createResizeObserver } from "@solid-primitives/resize-observer"
 import { Icon } from "@opencode/ui/icon"
 import { SearchHighlight, SearchList, type SearchListHandle } from "@opencode/ui/search-list"
@@ -264,7 +264,7 @@ export function createSettingsSearchCatalog() {
     return key ? global.serverCtx(key)?.data : undefined
   })
 
-  const mobile = createMediaQuery("(max-width: 767px)")
+  const mobile = createMobile()
 
   const inventory = createMemo(() =>
     servers().map((server) => {

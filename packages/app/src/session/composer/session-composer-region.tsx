@@ -47,8 +47,10 @@ export function SessionComposerRegion(props: {
     <div
       ref={controller.setDockRef}
       data-component="session-composer-dock"
+      data-request={controller.state.blocked() || undefined}
       data-focus-scope
-      class="w-full shrink-0 flex flex-col justify-center items-center pb-3 pointer-events-none"
+      class="w-full shrink-0 flex flex-col justify-center items-center md:pb-3 pointer-events-none"
+      classList={{ "max-md:pb-3": !face().composer }}
     >
       {/* Only the docks and composer take the pointer; the gaps beside them belong to the timeline underneath. */}
       <div
@@ -91,13 +93,7 @@ export function SessionComposerRegion(props: {
                 </Grow>
 
                 <Show when={current().composer}>
-                  <div
-                    classList={{
-                      "relative z-[70]": true,
-                    }}
-                  >
-                    {props.composer}
-                  </div>
+                  <div class="relative z-[70] max-md:-mx-3">{props.composer}</div>
                 </Show>
               </div>
             )}

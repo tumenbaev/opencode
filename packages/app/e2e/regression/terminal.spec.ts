@@ -596,17 +596,16 @@ test("a server whose terminal service cannot rename yet keeps the old name and s
 test.describe("narrow screens", () => {
   test.use({ viewport: { width: 390, height: 844 } })
 
-  test("the Terminal view opens from More... and shows the session's terminal", async ({ page }) => {
+  const terminalTab = (page: Page) =>
+    page.getByRole("tablist", { name: "Session view", exact: true }).getByRole("tab", { name: "Terminal", exact: true })
+
+  test("the Terminal tab opens the session's terminal directly", async ({ page }) => {
     const { persistentPty } = await openSession(page, {
       name: "Terminals",
       persistentPty: { initial: [{ id: "pty_mobile", sessionID: SESSION, title: "Build", output: "on-mobile\r\n" }] },
     })
 
-    const tabs = page.getByRole("tablist", { name: "Session view", exact: true })
-    const views = page.getByRole("dialog", { name: "More options", exact: true })
-    await tabs.getByRole("tab", { name: "More...", exact: true }).click()
-    await views.getByRole("button", { name: "Terminal", exact: true }).click()
-    await expect(views).toBeHidden()
+    await terminalTab(page).click()
 
     const panel = page.locator("#terminal-panel")
     await expect(panel.getByRole("tab", { name: "Build", exact: true })).toHaveAttribute("aria-selected", "true")
@@ -617,11 +616,7 @@ test.describe("narrow screens", () => {
   test("an empty session's Terminal view starts its first terminal", async ({ page }) => {
     const { persistentPty } = await openSession(page, { name: "Terminals", persistentPty: {} })
 
-    await page.getByRole("tablist", { name: "Session view", exact: true }).getByRole("tab", { name: "More..." }).click()
-    await page
-      .getByRole("dialog", { name: "More options", exact: true })
-      .getByRole("button", { name: "Terminal" })
-      .click()
+    await terminalTab(page).click()
 
     const panel = page.locator("#terminal-panel")
     await expect(panel.getByRole("tab", { name: "Terminal 1", exact: true })).toHaveAttribute("aria-selected", "true")
@@ -636,11 +631,7 @@ test.describe("narrow screens", () => {
       persistentPty: { initial: [{ id: "pty_mobile", sessionID: SESSION, title: "Build" }] },
     })
 
-    await page.getByRole("tablist", { name: "Session view", exact: true }).getByRole("tab", { name: "More..." }).click()
-    await page
-      .getByRole("dialog", { name: "More options", exact: true })
-      .getByRole("button", { name: "Terminal" })
-      .click()
+    await terminalTab(page).click()
 
     const panel = page.locator("#terminal-panel")
     const field = panel.getByRole("textbox", { name: "Rename", exact: true })

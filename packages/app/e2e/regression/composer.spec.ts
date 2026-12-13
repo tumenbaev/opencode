@@ -3,8 +3,29 @@ import { expect, test, type Locator, type Page } from "@playwright/test"
 import { NO_PROVIDER, SERVER, T0, expectPath, holdRoute, pageMessagesFrom, provider, sessionHref } from "../utils/app"
 import { mockWorkspace, openDraft, openSession } from "../utils/workspace"
 import { mockPluginsActivating, type MockServerConfig } from "../utils/mock-server"
+import { assistantMessage, messageUpdated, setupTimeline, stepStarted, userMessage } from "../utils/timeline"
 
 test.use({ permissions: ["clipboard-read", "clipboard-write"] })
+
+test("the mobile composer shows the latest context size in thousands", async ({ page }) => {
+  const tokens = { input: 400, output: 100, reasoning: 50, cache: { read: 200, write: 100 } }
+
+  const { send } = await setupTimeline(page, {
+    viewport: { width: 390, height: 844 },
+    messages: [userMessage(), { ...assistantMessage(), tokens }],
+  })
+
+  const composer = page.locator('[data-component="composer"]')
+  await expect(composer.getByText("0.8K", { exact: true })).toBeInViewport()
+
+  const next = assistantMessage([], { id: "msg_next_step" })
+  await send(stepStarted(next))
+  await send(messageUpdated({ ...next, tokens: { ...tokens, input: 10_150 } }))
+  await expect(composer.getByText("11K", { exact: true })).toBeInViewport()
+
+  await page.setViewportSize({ width: 1280, height: 900 })
+  await expect(composer.getByText("11K", { exact: true })).toHaveCount(0)
+})
 
 test("the composer shows its caret, never a focus ring, however focus arrives", async ({ page }) => {
   const view = await openSession(page, { name: "ComposerKeyboardFocus" })
@@ -1585,12 +1606,10 @@ test.describe("touch keyboard", () => {
     await expect.poll(() => prompts.map((body) => body.text)).toEqual(["first line\nsecond line"])
     await expect(view.editor).toBeEmpty()
 
-    // A hardware keyboard, as on an iPad, still sends with Cmd+Return.
-    await view.editor.fill("from the iPad keyboard")
+    // The modified Return shortcut still sends in the phone layout.
+    await view.editor.fill("modified return")
     await view.editor.press("ControlOrMeta+Enter")
-    await expect
-      .poll(() => prompts.map((body) => body.text))
-      .toEqual(["first line\nsecond line", "from the iPad keyboard"])
+    await expect.poll(() => prompts.map((body) => body.text)).toEqual(["first line\nsecond line", "modified return"])
   })
 
   test("the / and @ keys toggle their lists, and Backspace or typing in the editor closes them", async ({ page }) => {
@@ -1649,6 +1668,40 @@ test.describe("touch keyboard", () => {
     await expect(bar).toHaveCount(0)
     await view.editor.tap()
     await expect(bar).toBeVisible()
+  })
+})
+
+test.describe("tablet touch", () => {
+  test.use({ viewport: { width: 1194, height: 834 }, hasTouch: true, isMobile: true })
+
+  test("keeps the desktop composer above the keyboard shortcut bar and sends with Enter", async ({ page }) => {
+    const prompts: Parameters<NonNullable<MockServerConfig["onPrompt"]>>[0]["body"][] = []
+    const view = await openSession(page, { name: "ComposerTablet", onPrompt: (input) => void prompts.push(input.body) })
+
+    await expect(page.getByRole("tablist", { name: "Session view", exact: true })).toHaveCount(0)
+    await expect(page.locator("[data-session-title]")).toBeVisible()
+    await view.editor.tap()
+    await expect(page.locator('[data-slot="composer-touch-bar"]')).toHaveCount(0)
+    await expect(page.locator('[data-action="composer-attach"]')).toBeVisible()
+    await view.editor.fill("tablet prompt")
+
+    // iPadOS can pan to the caret and reserve only the shortcut bar above a hardware keyboard.
+    await page.evaluate(() => {
+      const viewport = window.visualViewport!
+      Object.defineProperties(viewport, { height: { value: 764 }, offsetTop: { value: 12 } })
+      viewport.dispatchEvent(new Event("resize"))
+    })
+    const frame = page.locator("#root")
+    await expect(frame).toHaveCSS("height", "764px")
+    await expect.poll(() => frame.evaluate((node) => node.getBoundingClientRect().top)).toBe(12)
+    const send = page.locator('[data-action="composer-submit"]')
+    await expect.poll(() => send.evaluate((button) => button.getBoundingClientRect().bottom)).toBeLessThanOrEqual(776)
+
+    await view.editor.press("Enter")
+    await expect.poll(() => prompts.map((body) => body.text)).toEqual(["tablet prompt"])
+    await expect(view.editor).toBeEmpty()
+    await view.editor.blur()
+    await expect(frame).toHaveCSS("height", "834px")
   })
 })
 

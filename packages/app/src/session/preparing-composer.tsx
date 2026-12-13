@@ -63,8 +63,8 @@ export function PreparingComposer(props: { sessionID: string; pending: PendingSe
   )
 
   return (
-    <div data-component="session-composer-dock" class="w-full shrink-0 bg-v2-background-bg-base pb-3">
-      <div class="mx-auto w-full px-3 md:max-w-session">
+    <div data-component="session-composer-dock" class="w-full shrink-0 bg-v2-background-bg-base md:pb-3">
+      <div class="mx-auto w-full md:px-3 md:max-w-session">
         <ComposerEditor controller={editor} modelControlsVisible={false} />
       </div>
     </div>

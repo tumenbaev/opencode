@@ -1,0 +1,7 @@
+/* Match MOBILE in layout.ts so a rotated phone keeps mobile spacing as well as mobile controls. */
+@custom-variant max-md (@media ((width < 768px) or ((width < 1024px) and (height < 500px) and (hover: none) and (pointer: coarse))));
+@custom-variant md {
+  @variant not-max-md {
+    @slot;
+  }
+}

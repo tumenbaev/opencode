@@ -2,6 +2,7 @@
 @import "@opencode/session-ui/styles";
 @import "@opencode/ui/styles/tokens";
 @import "tw-animate-css";
+@import "./runtime/platform/layout.css";
 
 /* Set on the timeline viewport and changed on every frame while the composer region grows. Neither inherits, so a change
    restyles the viewport alone instead of every row inside it. */
@@ -243,6 +244,56 @@
 /* iOS can report navigator.standalone without matching display-mode. */
 #root[data-standalone="true"] {
   height: 100vh;
+  /* WebKit can include the status bar in 100vh even when the app starts below it. */
+  max-height: calc(100dvh + env(safe-area-inset-top, 0px));
+}
+
+/* The web root reserves a pixel around raised panels. Mobile sessions run to the edges instead. */
+#root.p-px > [data-mobile-session] {
+  margin-inline: -1px;
+  margin-bottom: -1px;
+}
+
+[data-mobile-session] main {
+  --shell-inline-inset: 0px;
+  --shell-bottom-inset: 0px;
+  background: var(--v2-background-bg-base);
+}
+
+[data-color-scheme="dark"] [data-mobile-session] main {
+  background: var(--v2-background-bg-layer-01);
+}
+
+[data-mobile-session] [data-slot="session-panel"] {
+  border-radius: 0;
+  box-shadow: none;
+}
+
+/* Landscape phone reader: keep the current view and draft mounted. Requests still need an answer. */
+@media (orientation: landscape) and (height < 500px) and (hover: none) and (pointer: coarse) {
+  #root.p-px > [data-mobile-session="session"] {
+    margin-top: -1px;
+  }
+
+  [data-mobile-session="session"] {
+    /* Count the timeline's px-2 toward the safe area instead of adding it twice. */
+    padding-left: max(0px, env(safe-area-inset-left, 0px) - 8px);
+    padding-right: max(0px, env(safe-area-inset-right, 0px) - 8px);
+
+    main {
+      --shell-top-inset: 0px;
+      /* Take over both safe areas from the top or bottom titlebar and the keyboard toolbar. */
+      padding-block: env(safe-area-inset-top, 0px) var(--safe-area-inset-bottom, env(safe-area-inset-bottom, 0px)) !important;
+    }
+
+    [data-slot="titlebar-v2"],
+    [data-slot="session-mobile-view-navigation"],
+    [data-slot="session-review-header"],
+    [data-slot="composer-touch-bar-mount"],
+    [data-component="session-composer-dock"]:not([data-request]) {
+      display: none;
+    }
+  }
 }
 
 @layer components {

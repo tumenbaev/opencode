@@ -1,3 +1,5 @@
+@reference "../../runtime/platform/layout.css";
+
 [data-component="composer-editor"]:empty::before {
   content: "\200B";
 }
@@ -8,30 +10,29 @@
   font-weight: var(--font-weight-medium);
 }
 
-/* Matches the 16px session title fade. The top fade only covers the editor's 16px top padding until text scrolls
-   under it. */
+/* The top fade only covers the editor's padding until text scrolls under it. */
 [data-component="composer-scroll"],
 [data-slot="composer-content"][data-history-preview] {
   mask-image: linear-gradient(
     to bottom,
     transparent,
-    black 16px,
+    black var(--composer-inset),
     black calc(100% - var(--composer-fade-bottom, 0px)),
     transparent
   );
 }
 
 /* Chromium reveals the caret flush with the viewport edge after Enter or typing, ignoring the editor padding, so the
-   last line would land under the fade. Keep revealed carets clear of both 16px fades. */
+   last line would land under the fade. Keep revealed carets clear of both fades. */
 [data-component="composer-scroll"],
 [data-slot="composer-content"][data-history-preview] {
   scroll-padding-block: 16px;
 }
 
 /* Reserving the scrollbar keeps a long prompt from rewrapping when it starts to scroll; the editor's end padding gives
-   the reserved width back, so text keeps the same 12px inset. */
+   the reserved width back. */
 [data-component="composer-scroll"] {
-  --composer-scroll-end: calc(12px - var(--scrollbar-size, 0px));
+  --composer-scroll-end: calc(min(12px, var(--composer-inset)) - var(--scrollbar-size, 0px));
   scrollbar-gutter: stable;
 }
 
@@ -75,6 +76,18 @@
     [data-state="focus"]
   ) {
   outline-offset: -2px;
+}
+
+@variant max-md {
+  :is([data-component="session-composer-dock"], [data-component="new-session"]) [data-component="composer"] {
+    border-radius: 0;
+    box-shadow: none;
+    border-top: 0.5px solid var(--v2-border-border-base);
+  }
+
+  [data-slot="composer-touch-bar"] {
+    background: var(--v2-background-bg-deep);
+  }
 }
 
 @media (hover: hover) {

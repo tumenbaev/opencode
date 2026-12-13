@@ -3,8 +3,6 @@ import {
   ErrorBoundary,
   For,
   Show,
-  Match,
-  Switch,
   createMemo,
   createEffect,
   createSignal,
@@ -364,6 +362,14 @@ function SessionScreenContent(props: {
       {(_key) => (
         <MobileViewTabs
           bottom={bottomMobileTabs()}
+          leading={
+            <SessionLocation
+              iconOnly
+              project={location.project()}
+              directory={location.directory()}
+              context={{ session: props.view(), screen: props.screen }}
+            />
+          }
           screen={props.screen}
           views={mobile}
           region={region}
@@ -385,25 +391,6 @@ function SessionScreenContent(props: {
       />
       <TimelineQuote controller={quote} />
       <Show when={!isDesktop() && !!session.identity.params.id && !bottomMobileTabs()}>{mobileTabs()}</Show>
-      {/* Narrow screens hide the timeline header, so the session's location gets its own bar. */}
-      <Show when={!isDesktop() && !!session.identity.params.id && mobileView() === "session"}>
-        <div
-          data-slot="session-location-bar"
-          class="flex h-9 shrink-0 items-center border-b border-v2-border-border-base px-2"
-        >
-          <SessionLocation
-            project={location.project()}
-            directory={location.directory()}
-            compact={!!session.data.info()?.parentID}
-            context={{
-              get session() {
-                return props.view()
-              },
-              screen: props.screen,
-            }}
-          />
-        </div>
-      </Show>
       {/* Surface query errors without suspending session metadata while messages load. */}
       <Show when={timeline.resource.error}>
         {(error) => {
@@ -430,12 +417,7 @@ function SessionScreenContent(props: {
               </div>
             )}
           </For>
-        </Show>
-        <Switch>
-          <Match when={!isDesktop() && mobileEntry()?.mobile.cached}>
-            <></>
-          </Match>
-          <Match when={!isDesktop() && session.identity.params.id ? mobileEntry() : undefined}>
+          <Show when={!mobileEntry()?.mobile.cached && mobileEntry()}>
             {(entry) => (
               <MobilePanel
                 screen={props.screen}
@@ -446,14 +428,21 @@ function SessionScreenContent(props: {
                 open={() => region.openFor(entry().plugin)}
               />
             )}
-          </Match>
-          <Match when={session.identity.params.id}>
-            <Show when={isDesktop() && !messagesReady()}>
-              <SessionIdentityHeader sessionID={session.identity.params.id ?? ""} session={session.data.info()} />
-            </Show>
-            <Show when={messagesReady() && session.identity.params.id}>{timelineView()}</Show>
-          </Match>
-        </Switch>
+          </Show>
+        </Show>
+        <Show when={isDesktop() && !messagesReady()}>
+          <SessionIdentityHeader sessionID={session.identity.params.id ?? ""} session={session.data.info()} />
+        </Show>
+        {/* Keep the viewport attached across mobile tabs so the browser retains its scroll position. */}
+        <Show when={messagesReady() && session.identity.params.id}>
+          <div
+            class="absolute inset-0"
+            classList={{ "invisible [content-visibility:hidden]": !conversationVisible() }}
+            inert={!conversationVisible() || undefined}
+          >
+            {timelineView()}
+          </div>
+        </Show>
       </div>
 
       {/* The composer region overflows this zero-height row upward, over a timeline that scrolls on underneath it. It

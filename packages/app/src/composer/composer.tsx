@@ -1,6 +1,9 @@
 import { Show, createEffect, createMemo, createSignal, onCleanup, untrack } from "solid-js"
 import { makeEventListener } from "@solid-primitives/event-listener"
-import { createMediaQuery } from "@solid-primitives/media"
+import { lastAssistantWithUsage } from "@opencode/client/solid"
+import { TokenUsage } from "@opencode/schema/token-usage"
+import { createMobile } from "@/runtime/platform/layout"
+import { usePlatform } from "@/runtime/platform/platform"
 import { Badge } from "@opencode/ui/badge"
 import { Button } from "@opencode/ui/button"
 import { useDialog } from "@opencode/ui/context/dialog"
@@ -14,6 +17,7 @@ import { DialogSelectModelUnpaid } from "@/providers/models/unpaid"
 import { ModelPresetControl } from "@/providers/models/preset-menu"
 import { useSettings } from "@/settings/model"
 import { formatKeybind, useCommand } from "@/shell/commands/command"
+import { useTabs } from "@/shell/tabs/tabs"
 import { useLanguage } from "@/runtime/i18n/language"
 import { useUsageFormat } from "@/usage/format"
 import type { ModelBadge } from "@/usage/limits"
@@ -51,10 +55,26 @@ export function Composer(props: {
   )
 
   const layout = useSessionLayout()
+  const tabs = useTabs()
   const secretScope = () => secretScopeKey(layout.params.id, workspace().directory)
 
   const settings = useSettings()
-  const mobile = createMediaQuery("(max-width: 767px)")
+  const mobile = createMobile()
+  const platform = usePlatform()
+
+  const contextUsage = () => {
+    const id = layout.params.id
+
+    if (!id) return
+
+    const message = lastAssistantWithUsage(data.session.message.list(id), data.session.get(id)?.revert?.messageID)
+
+    if (!message) return
+
+    const total = TokenUsage.total(message.tokens)
+
+    return total < 10_000 ? `${(Math.floor(total / 100) / 10).toFixed(1)}K` : `${Math.round(total / 1_000)}K`
+  }
 
   // The preset menu (Settings › Experimental) stands in for the model dialog on wider screens, once the catalog has
   // loaded and for accounts that can choose a model.
@@ -95,6 +115,27 @@ export function Composer(props: {
         class={props.class}
         modelControlsVisible={!props.model.model.loading || !!props.model.model.preview}
         modelControlTunes={presetMenu()}
+        mobileControls={
+          <Show when={platform.platform === "web" && mobile()}>
+            <Show when={contextUsage()}>
+              {(usage) => (
+                <bdi dir="ltr" class="px-1 text-[13px] leading-[var(--line-height-compact)] text-v2-text-text-muted">
+                  {usage()}
+                </bdi>
+              )}
+            </Show>
+            <Button
+              variant="ghost-muted"
+              icon="sessions-stack"
+              class="ms-2 h-full min-w-11 shrink-0 gap-1 rounded-lg px-1 font-normal leading-[var(--line-height-compact)] focus-visible:-outline-offset-2"
+              aria-haspopup="dialog"
+              onClick={() => command.trigger("tab.openDrawer")}
+            >
+              <span class="sr-only">{language.t("titlebar.tabs")}</span>
+              {tabs.visible.length}
+            </Button>
+          </Show>
+        }
         attachKeybind={command.keybindParts("file.attach")}
         attachShortcut={command.keybind("file.attach")}
         alternateKeybind={[formatKeybind("mod", language.t), "↵"]}
@@ -173,7 +214,7 @@ function ComposerModelControl(props: {
 }) {
   // A preview paints the chip in its resting state, and the loaded names replace it in place.
   const shouldAnimate = createMemo<boolean>((previous) => previous ?? (props.loading && !props.preview))
-  const mobile = createMediaQuery("(max-width: 767px)")
+  const mobile = createMobile()
   const dialog = useDialog()
   const language = useLanguage()
   const format = useUsageFormat()
@@ -246,7 +287,7 @@ function ComposerModelControl(props: {
   const content = () => (
     <>
       <span class="flex min-w-0 whitespace-nowrap leading-4">
-        <Show when={props.label.provider}>
+        <Show when={!mobile() && props.label.provider}>
           {(name) => (
             <>
               <bdi class="min-w-0 shrink-[2] truncate text-v2-text-text-faint">{name()}</bdi>
@@ -264,7 +305,7 @@ function ComposerModelControl(props: {
           </Badge>
         )}
       </Show>
-      <span class="-ml-0.5 -mr-1 flex shrink-0">
+      <span class="-ml-0.5 -mr-1 flex shrink-0 max-md:hidden">
         <Icon name="chevron-down" />
       </span>
     </>

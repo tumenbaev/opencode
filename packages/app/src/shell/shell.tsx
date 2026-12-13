@@ -1,7 +1,7 @@
 import { Title } from "@solidjs/meta"
 import { createEffect, createMemo, Show, Suspense, type ParentProps } from "solid-js"
 import { createStore } from "solid-js/store"
-import { createMediaQuery } from "@solid-primitives/media"
+import { createMobile } from "@/runtime/platform/layout"
 import { ResizeHandle } from "@opencode/ui/resize-handle"
 import { useDialog } from "@opencode/ui/context/dialog"
 import { prefersReducedMotion } from "@opencode/ui/motion"
@@ -137,7 +137,7 @@ function MainShell(props: ParentProps) {
   const language = useLanguage()
   const dialog = useDialog()
   const layout = useLayout()
-  const mobile = createMediaQuery("(max-width: 767px)")
+  const mobile = createMobile()
 
   createTipToasts()
 
@@ -288,9 +288,17 @@ function MainShell(props: ParentProps) {
   const bottomTitlebar = () => mobile() && preferences.general.mobileTitlebarPosition() === "bottom"
   const dragInset = () => windowDragEnabled(platform) && !mobile()
 
+  const mobileSession = () => {
+    if (!mobile()) return
+    const type = layout.route().type
+
+    if (type === "session" || type === "draft") return type
+  }
+
   return (
     <div
-      class="relative bg-v2-background-bg-deep flex-1 min-h-0 min-w-0 flex flex-col select-none [&_input]:select-text [&_textarea]:select-text [&_[contenteditable]]:select-text"
+      class="relative bg-v2-background-bg-deep flex-1 min-h-0 min-w-0 flex flex-col max-md:pl-[env(safe-area-inset-left,0px)] max-md:pr-[env(safe-area-inset-right,0px)] select-none [&_input]:select-text [&_textarea]:select-text [&_[contenteditable]]:select-text"
+      data-mobile-session={mobileSession()}
       style={{
         // Mobile panels only need clearance for their outer border.
         "--shell-inline-inset": mobile() ? "1px" : "8px",

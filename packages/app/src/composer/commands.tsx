@@ -5,7 +5,7 @@ import { DialogSelectModel } from "@/providers/models/select-dialog"
 import { createModelPresets, toggleModelPresetMenu } from "@/providers/models/preset-menu"
 import { PRESET_SLOTS, toggleSpeed } from "@/providers/models/presets"
 import { useSettings } from "@/settings/model"
-import { createMediaQuery } from "@solid-primitives/media"
+import { createMobile } from "@/runtime/platform/layout"
 import { useLocal, type ModelSelection } from "@/providers/models/selection"
 import { useDialog } from "@opencode/ui/context/dialog"
 import { useSessionLayout } from "@/session/session-layout"
@@ -103,7 +103,7 @@ export const useComposerCommands = (input: { model?: ModelSelection } = {}) => {
   }
 
   const settings = useSettings()
-  const mobile = createMediaQuery("(max-width: 767px)")
+  const mobile = createMobile()
   // The preset menu (Settings › Experimental) stands in for the model dialog on wider screens.
   const presetMenu = () => settings.general.modelPresets() !== "off" && !mobile()
 

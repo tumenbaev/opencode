@@ -1,5 +1,6 @@
 import { ScrollView } from "@opencode/ui/scroll-view"
 import { createMediaQuery } from "@solid-primitives/media"
+import { createMobile } from "@/runtime/platform/layout"
 import { useNavigate } from "@solidjs/router"
 import { createMemo, onMount, Show } from "solid-js"
 import { useLayout } from "@/shell/state/layout"
@@ -74,10 +75,10 @@ export function HomeView(props: {
   searchInline?: boolean
   providerTip?: boolean
 }) {
-  const mobile = createMediaQuery("(max-width: 767px)")
+  const mobile = createMobile()
   // Between md and lg the projects column has no room beside the sessions, so the picker moves into the search field.
-  const tablet = createMediaQuery("(min-width: 768px) and (max-width: 1023px)")
-  const scoped = () => props.projectScope || tablet()
+  const compact = createMediaQuery("(max-width: 1023px)")
+  const scoped = () => props.projectScope || (!mobile() && compact())
 
   const scroll = createHomeScrollController(props.search.result.groups)
 

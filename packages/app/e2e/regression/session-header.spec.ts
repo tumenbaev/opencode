@@ -687,12 +687,11 @@ test.describe("location", () => {
   test.describe("touch", () => {
     test.use({ hasTouch: true })
 
-    test("shows the location bar under the mobile view tabs and opens path actions on tap", async ({ page }) => {
+    test("the project button beside the mobile session tabs opens path actions on tap", async ({ page }) => {
       await page.setViewportSize({ width: 390, height: 844 })
       await openSession(page, workspace)
-      const bar = page.locator('[data-slot="session-location-bar"]')
-      await expect(bar.locator('[data-slot="session-location-worktree"]')).toHaveText("quiet-falcon")
-      await bar.locator('[data-slot="session-location-trigger"]').click()
+      const navigation = page.locator('[data-slot="session-mobile-view-navigation"]')
+      await navigation.getByRole("button", { name: "Location / quiet-falcon", exact: true }).tap()
       await expect(page.locator('[data-slot="session-location-card"] [data-slot="session-location-path"]')).toHaveText(
         worktree,
       )

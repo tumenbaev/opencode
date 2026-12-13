@@ -26,6 +26,7 @@ import {
 import { createStore, reconcile } from "solid-js/store"
 import { Key } from "@solid-primitives/keyed"
 import { createMediaQuery } from "@solid-primitives/media"
+import { createDesktop } from "@/runtime/platform/layout"
 import type { createTimelineProjection } from "./projection"
 import { observeElementOffsetReconnectAware } from "./observe-element-offset"
 import { filterVirtualIndexes } from "./virtual-items"
@@ -151,7 +152,7 @@ type ViewProps = {
 export function createTimelineVirtualizer(input: Input) {
   const language = useLanguage()
   const active = () => input.active?.() !== false
-  const isDesktop = createMediaQuery("(min-width: 768px)")
+  const isDesktop = createDesktop()
   const topOffset = () => (input.showHeader() ? 64 : isDesktop() ? 0 : 16)
   // Reserved below the last row: a 36px lane for the live status row and its background hint, a 14px gap, then the
   // activity pill and its 10px composer gap. Without hover the pill grows from 32px to its 44px touch size

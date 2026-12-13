@@ -111,7 +111,7 @@ export function SessionWorkspaceMenu(props: {
 
   if (props.sub)
     return (
-      <Menu.Sub gutter={4} overflowPadding={24} onOpenChange={onOpenChange}>
+      <Menu.Sub gutter={4} overlap overflowPadding={24} onOpenChange={onOpenChange}>
         <Menu.SubTrigger
           class="[&_[data-slot=menu-v2-item-chevron]]:text-v2-icon-icon-muted"
           disabled={view().disabled}

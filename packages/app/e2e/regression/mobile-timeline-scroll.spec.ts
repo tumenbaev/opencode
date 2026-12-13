@@ -37,6 +37,23 @@ for (const device of ["Pixel 7"]) {
       viewport: { width: 390, height: 844 },
     })
 
+    test("keeps the reading position when returning from Changes", async ({ page }) => {
+      const content = Array.from({ length: 60 }, (_, index) => `Reading line ${index}.`).join("\n\n")
+      await setupTimeline(page, {
+        messages: [userMessage(), assistantMessage([textPart("prt_reading", content)])],
+        viewport: { width: 390, height: 844 },
+      })
+      const { anchor } = await readFrom(page, "Reading line 32.")
+      const top = () => anchor.evaluate((element) => element.getBoundingClientRect().top)
+      const before = await top()
+      const tabs = page.getByRole("tablist", { name: "Session view" })
+      await tabs.getByRole("tab", { name: "Changes" }).tap()
+      await expect(anchor).toBeHidden()
+      await tabs.getByRole("tab", { name: "Session" }).tap()
+      await expect(anchor).toBeInViewport()
+      await expect.poll(top).toBeCloseTo(before, 0)
+    })
+
     test("reversing a touch drag stops following streamed output", async ({ page }, testInfo) => {
       const partID = "prt_mobile_stream"
       const content = Array.from({ length: 60 }, (_, index) => `Reading earlier output ${index}.\n\n`).join("")

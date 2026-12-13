@@ -1,5 +1,5 @@
 import { Component, Show, createMemo } from "solid-js"
-import { createMediaQuery } from "@solid-primitives/media"
+import { createMobile } from "@/runtime/platform/layout"
 import { Select } from "@opencode/ui/select"
 import { Switch } from "@opencode/ui/switch"
 import { Icon } from "@opencode/ui/icon"
@@ -262,7 +262,7 @@ export const SettingsGeneral: Component = () => {
   const language = useLanguage()
   const platform = usePlatform()
   const settings = useSettings()
-  const mobile = createMediaQuery("(max-width: 767px)")
+  const mobile = createMobile()
   const desktop = createMemo(() => platform.platform === "desktop")
   const linux = createMemo(() => platform.platform === "desktop" && platform.os === "linux")
 

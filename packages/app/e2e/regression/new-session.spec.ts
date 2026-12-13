@@ -81,6 +81,33 @@ test.use({
   permissions: ["clipboard-read", "clipboard-write"],
 })
 
+test.describe("mobile draft", () => {
+  test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true })
+
+  test("the first prompt and Send stay above an overlay keyboard", async ({ page }) => {
+    const view = await openDraft(page, pendingDraft)
+    await view.editor.tap()
+    await view.editor.fill("Start a mobile session")
+    const send = page.getByRole("button", { name: "Send", exact: true })
+    await expect(send).toBeEnabled()
+
+    // Like iOS, shrink only the visible viewport, leaving the page at its original height.
+    await page.evaluate(() => {
+      const viewport = window.visualViewport!
+      Object.defineProperty(viewport, "height", { value: 460 })
+      viewport.dispatchEvent(new Event("resize"))
+    })
+    await expect.poll(() => send.evaluate((button) => button.getBoundingClientRect().bottom)).toBeLessThanOrEqual(460)
+    const input = (await view.editor.boundingBox())!
+    const project = (await newSessionLocation(page).boundingBox())!
+    expect(project.y + project.height).toBeLessThan(input.y)
+    expect(input.y + input.height).toBeLessThanOrEqual((await send.boundingBox())!.y)
+
+    await send.tap()
+    await expect(page.locator('[data-component="user-message"]')).toContainText("Start a mobile session")
+  })
+})
+
 test("the location shortcuts choose worktrees from every state and keep cycling", async ({ page }) => {
   const existing = "C:/OpenCode/LocationShortcut/.worktrees/quiet-river"
 

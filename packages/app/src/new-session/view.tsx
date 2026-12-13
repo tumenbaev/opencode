@@ -93,6 +93,7 @@ export function NewSessionView(props: {
       <div
         ref={panel}
         data-component="new-session"
+        data-slot="session-panel"
         data-focus-scope
         class="relative isolate flex-1 min-h-0 overflow-hidden rounded-[10px] bg-v2-background-bg-base shadow-[var(--v2-elevation-raised)]"
       >
@@ -100,36 +101,41 @@ export function NewSessionView(props: {
           active={props.composer.state.drag === "active"}
           input={props.composer.model.selection.current()?.capabilities.input}
         />
-        <div class="absolute inset-x-0 top-[25.375%] flex justify-center px-6">
-          <div class={NEW_SESSION_CONTENT_WIDTH}>
-            <NewSessionWordmark
-              ref={setLogo}
-              state={wordmark}
-              onEvent={dispatchWordmark}
-              play
-              sound={settings.sounds.interfaceEnabled}
-            />
-            <div class="mt-8 flex flex-col gap-3">
-              <div data-slot="new-session-composer" class="flex flex-col gap-1">
-                <div class="relative z-10">
-                  <Composer model={props.composer} />
-                </div>
-                <Show when={props.project.selected()}>
-                  {(project) => (
-                    <NewSessionLocation
-                      project={project()}
-                      workspace={props.workspace}
-                      onDone={props.composer.restoreFocus}
-                      onboarding={onboardingReady() && !onboarding.used && props.workspace.bar.visible()}
-                      onProjects={() => location()}
-                      onWorktree={project().id && project().vcs === "git" ? () => location(project()) : undefined}
-                    />
-                  )}
-                </Show>
-              </div>
-              <Show when={props.project.empty()}>
-                <PromptProjectAddButton controller={props.project} />
+        <div class="h-full md:grid md:grid-cols-1 md:grid-rows-[25.375%_auto] md:justify-items-center md:px-6">
+          <div class={`${NEW_SESSION_CONTENT_WIDTH} max-md:flex max-md:h-full max-md:flex-col md:row-start-2`}>
+            <div class="max-md:flex max-md:min-h-0 max-md:flex-1 max-md:items-center max-md:px-6">
+              <NewSessionWordmark
+                ref={setLogo}
+                state={wordmark}
+                onEvent={dispatchWordmark}
+                play
+                sound={settings.sounds.interfaceEnabled}
+              />
+            </div>
+            <div data-slot="new-session-composer" class="relative z-10 shrink-0 max-md:order-last md:mt-8">
+              <Composer model={props.composer} />
+            </div>
+            <div class="max-md:order-first md:mt-1">
+              <Show when={props.project.selected()}>
+                {(project) => (
+                  <NewSessionLocation
+                    project={project()}
+                    workspace={props.workspace}
+                    onDone={props.composer.restoreFocus}
+                    onboarding={onboardingReady() && !onboarding.used && props.workspace.bar.visible()}
+                    onProjects={() => location()}
+                    onWorktree={project().id && project().vcs === "git" ? () => location(project()) : undefined}
+                  />
+                )}
               </Show>
+              <Show when={props.project.empty()}>
+                <div class="max-md:p-2 md:pt-2">
+                  <PromptProjectAddButton controller={props.project} />
+                </div>
+              </Show>
+            </div>
+            <div class="max-md:relative">
+              <NewSessionTips selection={props.composer.model.selection} onDone={props.composer.restoreFocus} />
             </div>
           </div>
         </div>
@@ -155,7 +161,6 @@ export function NewSessionView(props: {
             />
           )}
         </Show>
-        <NewSessionTips selection={props.composer.model.selection} onDone={props.composer.restoreFocus} />
       </div>
     </div>
   )

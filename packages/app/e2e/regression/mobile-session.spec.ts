@@ -40,21 +40,24 @@ test("mobile session tabs switch views and work with top navigation", async ({
     await expect(navigation).toHaveCount(1)
     await expect(message).toBeVisible()
     await expect(composer).toBeVisible()
-    await expect(tabs.getByRole("tab")).toHaveText(["Session", "Changes", "More..."])
+    await expect(navigation).toMatchAriaSnapshot(`
+      - button "${fixture.project.name}"
+      - tablist "Session view":
+        - tab "Session" [selected]
+        - tab "Changes"
+        - tab "Terminal"
+        - tab "More..."
+    `)
     await expect(tabs).toHaveCSS("padding-left", "0px")
     await expect(tabs).toHaveCSS("padding-right", "0px")
 
     const titlebar = page.locator('[data-slot="titlebar-v2"]')
-    await expect(titlebar).toHaveCSS("padding-top", "8px")
-    await expect(titlebar).toHaveCSS("height", "36px")
+    await expect(titlebar).toHaveCSS("position", "sticky")
+    await expect(titlebar).toHaveCSS("top", "0px")
+    await expect(titlebar).toHaveCSS("padding-top", "0px")
+    await expect(titlebar).toHaveCSS("height", "32px")
 
-    await expect
-      .poll(async () => {
-        const bounds = await navigation.boundingBox()
-
-        return !!bounds && bounds.x >= 1 && bounds.x <= 2 && bounds.width >= 386 && bounds.width <= 388
-      })
-      .toBe(true)
+    await expect.poll(() => navigation.boundingBox()).toMatchObject({ x: 0, width: 390 })
     await expect
       .poll(async () => {
         const bar = await tabs.boundingBox()
@@ -76,17 +79,27 @@ test("mobile session tabs switch views and work with top navigation", async ({
     await drawer.getByRole("button", { name: "Settings", exact: true }).click()
     await expect(page.getByTestId("settings-screen")).toBeVisible()
     await page.getByRole("button", { name: "Back to app", exact: true }).click()
-    await page.getByRole("button", { name: "Tabs", exact: true }).click()
+    const controls = page.locator('[data-slot="composer-controls"]')
+    const composerTabs = controls.getByRole("button", { name: "Tabs 2", exact: true })
+    await expect(controls).toMatchAriaSnapshot(`
+      - text: 0.3K
+      - button "Tabs 2"
+    `)
+    await composerTabs.press("Enter")
+    await expect(drawer).toHaveAttribute("data-open", "")
     await expect(drawer).not.toHaveAttribute("data-transitioning")
     await expect(drawer.getByRole("button", { name: "Settings", exact: true })).toBeInViewport()
     await page.keyboard.press("Escape")
     await expect(drawer).toBeHidden()
+    await expect(composerTabs).toBeFocused()
 
     await more.click()
     await expect(views).toBeVisible()
     await expect(more).toHaveAttribute("aria-expanded", "true")
 
-    for (const name of ["Files", "Terminal", "Usage", "Session details"])
+    await expect(views.getByRole("button", { name: "Terminal", exact: true })).toHaveCount(0)
+
+    for (const name of ["Files", "Usage", "Session details"])
       await expect(views.getByRole("button", { name, exact: true })).toBeVisible()
     await expect(views).not.toHaveAttribute("data-transitioning")
     await page.keyboard.press("Escape")
@@ -97,7 +110,7 @@ test("mobile session tabs switch views and work with top navigation", async ({
     await more.press("Enter")
     await views.getByRole("button", { name: "Usage", exact: true }).click()
     await expect(views).toBeHidden()
-    await expect(picker).toHaveText("More...")
+    await expect(picker).toHaveAccessibleName("More...")
     await expect(page.getByText("Total Cost", { exact: true })).toBeVisible()
     const usage = page.locator('[data-slot="session-usage-content"]')
     await expect(usage).toHaveCSS("padding-top", "16px")
@@ -131,8 +144,13 @@ test("mobile session tabs switch views and work with top navigation", async ({
     await expect(details).toBeHidden()
     await expect(more).toBeFocused()
     await tabs.getByRole("tab", { name: "Session", exact: true }).click()
-    await page.locator('[data-slot="session-location-bar"] [data-slot="session-location-trigger"]').click()
+    await navigation.getByRole("button", { name: fixture.project.name, exact: true }).click()
     const projectMenu = page.locator('[data-slot="session-location-card"]')
+    await projectMenu.getByRole("menuitem", { name: "Local repository", exact: true }).click()
+    const destinations = page.getByRole("menu", { name: "Local repository", exact: true })
+    await expect(destinations).toBeInViewport({ ratio: 1 })
+    await destinations.getByRole("menuitem", { name: "New worktree", exact: true }).press("ArrowLeft")
+    await expect(destinations).toBeHidden()
     await projectMenu.getByRole("menuitem", { name: "No changes", exact: true }).click()
     await expect(projectMenu).toBeHidden()
     await expect(picker).toHaveText("Changes")
@@ -144,7 +162,7 @@ test("mobile session tabs switch views and work with top navigation", async ({
     await more.click()
     await views.getByRole("button", { name: "Files", exact: true }).click()
     await expect(views).toBeHidden()
-    await expect(picker).toHaveText("More...")
+    await expect(picker).toHaveAccessibleName("More...")
     await expect(page.getByRole("combobox", { name: "Filter files", exact: true })).toBeVisible()
     await expect(composer).toBeHidden()
 
@@ -177,14 +195,14 @@ test("mobile session tabs switch views and work with top navigation", async ({
     await expect(picker).toHaveText("Session")
     await more.click()
     await views.getByRole("button", { name: "Files", exact: true }).click()
-    await expect(picker).toHaveText("More...")
+    await expect(picker).toHaveAccessibleName("More...")
     await openTab(fixture.expected.targetTitle)
     await expect(picker).toHaveText("Session")
     await openTab(fixture.expected.sourceTitle)
     await expect(picker).toHaveText("Session")
     await more.click()
     await views.getByRole("button", { name: "Files", exact: true }).click()
-    await expect(picker).toHaveText("More...")
+    await expect(picker).toHaveAccessibleName("More...")
     await openTabs()
     await drawer.getByRole("button", { name: "Home", exact: true }).click()
     await expect(page).toHaveURL("/")
@@ -210,7 +228,7 @@ test("mobile session tabs sit below the composer with bottom navigation", async 
     `[data-timeline-row="UserMessage"][data-message-id="${fixture.expected.targetMessageIDs.at(-1)}"]`,
   )
 
-  await expect(tabs.getByRole("tab")).toHaveText(["Session", "Changes", "More..."])
+  await expect(tabs.getByRole("tab", { name: "Terminal", exact: true })).toBeVisible()
   await expect(navigation).toHaveCount(1)
   await expect(message).toBeVisible()
   await expect(page.locator("[data-session-title]")).toHaveCount(0)
@@ -249,7 +267,8 @@ test("the project menu's changes row switches the view and keeps the side tabs",
   const tabs = page.getByRole("tablist", { name: "Session view", exact: true })
   const more = tabs.getByRole("tab", { name: "More...", exact: true })
   const views = page.getByRole("dialog", { name: "More options", exact: true })
-  await page.locator('[data-slot="session-location-bar"] [data-slot="session-location-trigger"]').click()
+  const navigation = page.locator('[data-slot="session-mobile-view-navigation"]')
+  await navigation.getByRole("button", { name: fixture.project.name, exact: true }).click()
   const projectMenu = page.locator('[data-slot="session-location-card"]')
   await projectMenu.getByRole("menuitem", { name: "No changes", exact: true }).click()
   await expect(projectMenu).toBeHidden()
@@ -297,17 +316,14 @@ test("a narrow-screen palette pick keeps the view, and the side region shows the
 
   const tabs = page.getByRole("tablist", { name: "Session view", exact: true })
   const terminal = page.locator("#terminal-panel")
-  const views = page.getByRole("dialog", { name: "More options", exact: true })
-  await tabs.getByRole("tab", { name: "More...", exact: true }).click()
-  await views.getByRole("button", { name: "Terminal", exact: true }).click()
-  await expect(views).toBeHidden()
+  await tabs.getByRole("tab", { name: "Terminal", exact: true }).click()
   await expect(terminal.locator("textarea")).toBeEditable()
   await page.keyboard.press("ControlOrMeta+p")
   const dialog = page.getByRole("dialog")
   await dialog.getByRole("combobox").fill("README")
   await dialog.getByRole("option", { name: "/ README.md", exact: true }).click()
   await expect(dialog).toHaveCount(0)
-  await expect(tabs.getByRole("tab", { selected: true })).toHaveText("More...")
+  await expect(tabs.getByRole("tab", { selected: true })).toHaveAccessibleName("Terminal")
   await expect(terminal).toBeVisible()
 
   await page.setViewportSize({ width: 1280, height: 900 })
@@ -350,8 +366,13 @@ test.describe("touch", () => {
     await expect(page).toHaveURL(new RegExp(`/session/${fixture.sourceID}$`))
     await expect(drawer).toBeHidden()
     await expect(trigger).toContainText(fixture.expected.sourceTitle)
+    await expect(page.getByRole("tab", { name: "Session", exact: true, selected: true })).toBeVisible()
     await expect(trigger).toBeFocused()
-    await trigger.click()
+    await trigger.getByText(fixture.expected.sourceTitle, { exact: true }).tap()
+    await expect(settings).toBeInViewport()
+    await page.keyboard.press("Escape")
+    await expect(drawer).toBeHidden()
+    await page.getByRole("button", { name: "Tabs 2", exact: true }).tap()
     await drawer.getByRole("button", { name: "Home", exact: true }).click()
     await expect(page).toHaveURL("/")
     await expect(drawer).toBeHidden()

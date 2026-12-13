@@ -107,6 +107,7 @@ export function SessionHeaderLayout(
  * actions.
  */
 export function SessionLocation(props: {
+  iconOnly?: boolean
   project?: Omit<LocalProject, "expanded">
   directory?: string
   /** Child sessions show only the project; their lineage follows. */
@@ -236,46 +237,63 @@ export function SessionLocation(props: {
     <>
       {/* The shift lines the card's icons and labels up with the trigger's: 2px card + 8px row padding vs the trigger's 6px. */}
       <Menu placement="bottom-start" gutter={4} shift={-4} modal={false} onOpenChange={onOpenChange}>
-        <Tooltip
-          placement="bottom"
-          value={<bdi dir="auto">{label()}</bdi>}
-          class="session-location-tooltip flex min-w-0 max-w-full"
-          forceOpen={collapse() === 0 ? false : undefined}
+        <Show
+          when={!props.iconOnly}
+          fallback={
+            <Menu.Trigger
+              data-slot="session-location-trigger"
+              aria-label={label()}
+              class="flex h-9 w-11 shrink-0 items-center justify-center text-v2-text-text-muted hover:text-v2-text-text-base focus-visible:-outline-offset-2 data-[expanded]:bg-v2-overlay-simple-overlay-hover"
+            >
+              <Icon name="folder" />
+            </Menu.Trigger>
+          }
         >
-          <Menu.Trigger
-            data-slot="session-location-trigger"
-            aria-label={label()}
-            class="relative flex h-7 min-w-0 max-w-full shrink items-center gap-2 overflow-hidden rounded-[6px] px-1.5 text-start text-[13px] font-normal leading-[var(--line-height-compact)] tracking-[-0.04px] text-v2-text-text-muted transition-[background-color,color] hover:bg-v2-overlay-simple-overlay-hover hover:text-v2-text-text-base data-[expanded]:bg-v2-overlay-simple-overlay-hover data-[expanded]:text-v2-text-text-base"
+          <Tooltip
+            placement="bottom"
+            value={<bdi dir="auto">{label()}</bdi>}
+            class="session-location-tooltip flex min-w-0 max-w-full"
+            forceOpen={collapse() === 0 ? false : undefined}
           >
-            <ProjectAvatar
-              class="shrink-0"
-              aria-hidden="true"
-              fallback={projectName()}
-              src={getProjectAvatarSource(project()?.id, project()?.icon)}
-              variant={getProjectAvatarVariant(project()?.icon?.color)}
-              generated={getProjectAvatarGenerated(
-                project() ?? (props.directory ? { worktree: props.directory } : undefined),
-              )}
-            />
-            <bdi dir="auto" data-slot="session-location-project" class="session-location-label min-w-0 truncate">
-              {projectName()}
-            </bdi>
-            <Show when={!props.compact && worktree()}>
-              {(name) => (
-                <>
-                  <SessionHeaderSeparator gap={0} before={0} after={0} />
-                  <Icon
-                    name="outline-worktree"
-                    class="session-location-worktree-icon shrink-0 text-v2-icon-icon-muted"
-                  />
-                  <bdi dir="auto" data-slot="session-location-worktree" class="session-location-label min-w-0 truncate">
-                    {name()}
-                  </bdi>
-                </>
-              )}
-            </Show>
-          </Menu.Trigger>
-        </Tooltip>
+            <Menu.Trigger
+              data-slot="session-location-trigger"
+              aria-label={label()}
+              class="relative flex h-7 min-w-0 max-w-full shrink items-center gap-2 overflow-hidden rounded-[6px] px-1.5 text-start text-[13px] font-normal leading-[var(--line-height-compact)] tracking-[-0.04px] text-v2-text-text-muted transition-[background-color,color] hover:bg-v2-overlay-simple-overlay-hover hover:text-v2-text-text-base data-[expanded]:bg-v2-overlay-simple-overlay-hover data-[expanded]:text-v2-text-text-base"
+            >
+              <ProjectAvatar
+                class="shrink-0"
+                aria-hidden="true"
+                fallback={projectName()}
+                src={getProjectAvatarSource(project()?.id, project()?.icon)}
+                variant={getProjectAvatarVariant(project()?.icon?.color)}
+                generated={getProjectAvatarGenerated(
+                  project() ?? (props.directory ? { worktree: props.directory } : undefined),
+                )}
+              />
+              <bdi dir="auto" data-slot="session-location-project" class="session-location-label min-w-0 truncate">
+                {projectName()}
+              </bdi>
+              <Show when={!props.compact && worktree()}>
+                {(name) => (
+                  <>
+                    <SessionHeaderSeparator gap={0} before={0} after={0} />
+                    <Icon
+                      name="outline-worktree"
+                      class="session-location-worktree-icon shrink-0 text-v2-icon-icon-muted"
+                    />
+                    <bdi
+                      dir="auto"
+                      data-slot="session-location-worktree"
+                      class="session-location-label min-w-0 truncate"
+                    >
+                      {name()}
+                    </bdi>
+                  </>
+                )}
+              </Show>
+            </Menu.Trigger>
+          </Tooltip>
+        </Show>
         <Menu.Portal>
           <Menu.Content
             data-slot="session-location-card"

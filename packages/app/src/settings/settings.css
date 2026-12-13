@@ -1,5 +1,6 @@
 @import "@opencode/ui/text-input.css";
 @import "@opencode/ui/button.css";
+@reference "../runtime/platform/layout.css";
 
 [data-component="tabs-v2"][data-variant="settings"] {
   height: 100%;
@@ -28,7 +29,7 @@
   min-width: 0;
 }
 
-@media (max-width: 767px) {
+@variant max-md {
   .settings-screen {
     --settings-mobile-inner-inset: 8px;
   }

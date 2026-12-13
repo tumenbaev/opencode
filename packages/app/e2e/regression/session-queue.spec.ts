@@ -379,23 +379,26 @@ test("stopping before the model answers takes the prompt back, as in the TUI", a
 test.describe("touch keyboard", () => {
   test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true })
 
-  test("the touch bar stops, queues and steers a running session while Return only adds a line", async ({ page }) => {
+  test("touch Stop stays available while composing, and the touch bar queues and steers", async ({ page }) => {
     const mock = createQueueMock([])
     const view = await openQueue(page, mock, "steer")
     const bar = page.locator('[data-slot="composer-touch-bar"]')
-    const stop = bar.getByRole("button", { name: "Stop", exact: true })
+    const stop = view.composer.getByRole("button", { name: "Stop", exact: true })
+
+    await expect(stop).toBeVisible()
+    await expect(bar).toBeHidden()
+    await view.input.tap()
+    await expect(bar).toBeVisible()
+    await view.input.fill("check the logs")
 
     const interrupted = page.waitForRequest((request) =>
       new URL(request.url()).pathname.endsWith(`/${sessionID}/interrupt`),
     )
 
-    // Stop shows without pressing into the editor; the bar's other actions wait for one.
     await stop.tap()
     await interrupted
-
-    await view.input.tap()
-    await view.input.fill("check the logs")
-    await expect(stop).toHaveCount(0)
+    await expect(view.input).toHaveText("check the logs")
+    await expect(view.input).toBeFocused()
     await view.input.press("Enter")
     await view.input.pressSequentially("then the tests")
     expect(mock.prompts).toEqual([])
@@ -403,6 +406,8 @@ test.describe("touch keyboard", () => {
     await expect
       .poll(() => mock.prompts.map((prompt) => [prompt.delivery, prompt.text]))
       .toEqual([["queue", "check the logs\nthen the tests"]])
+    await expect(bar).toBeHidden()
+    await expect(stop).toBeVisible()
 
     await view.input.tap()
     await view.input.fill("use the staging database")

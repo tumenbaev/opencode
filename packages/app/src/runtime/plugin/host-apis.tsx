@@ -56,6 +56,7 @@ import { useSettingsSurface } from "@/settings/surface"
 import { fitsSidePane } from "@/session/session-panel-width"
 import { formatKeybindParts, useCommand } from "@/shell/commands/command"
 import { createMediaQuery } from "@solid-primitives/media"
+import { createMobile } from "@/runtime/platform/layout"
 import { useIsRouting, useLocation } from "@solidjs/router"
 import { useLanguage } from "@/runtime/i18n/language"
 import {
@@ -137,9 +138,7 @@ export function createHostApis() {
   const platform = usePlatform()
   const dialog = useDialog()
   const language = useLanguage()
-  // The session screen's breakpoint, negated, so no fractional width is both narrow and desktop.
-  const desktop = createMediaQuery("(min-width: 768px)")
-  const narrow = () => !desktop()
+  const narrow = createMobile()
   const systemDark = createMediaQuery("(prefers-color-scheme: dark)")
   // A plain signal: the interface holds live functions and SDK clients, which a store would wrap in proxies.
   const [attachState, setAttachState] = createSignal(createHostApiAttachState<Attached>())
@@ -530,8 +529,7 @@ export function createPluginAttachment(apis: HostApis) {
   const platform = usePlatform()
   const theme = useTheme()
   const menu = createSessionPanelMenu()
-  const desktop = createMediaQuery("(min-width: 768px)")
-  const narrow = () => !desktop()
+  const narrow = createMobile()
   // The mounted session screen, from its first render, and its object for the session it routes once it has mounted;
   // one screen is mounted at a time.
   const [screen, setScreen] = createSignal<SessionScreen>()

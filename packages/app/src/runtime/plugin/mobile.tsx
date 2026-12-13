@@ -55,6 +55,7 @@ export function MobileViewTabs(props: {
   screen: SessionScreen
   sidebar: PanelSidebar
   bottom?: boolean
+  leading?: JSX.Element
   onSelect: (key: string) => void
 }): JSX.Element {
   const language = useLanguage()
@@ -85,6 +86,7 @@ export function MobileViewTabs(props: {
       classList={{ "before:top-0": props.bottom, "before:bottom-0": !props.bottom }}
       data-slot="session-mobile-view-navigation"
     >
+      {props.leading}
       <Tabs value={tab()} variant="line" class="!h-auto min-w-0 flex-1" data-slot="session-mobile-view-tabs">
         <Tabs.List aria-label={language.t("session.view.select")} class="!h-9 !gap-0 !px-0 before:!hidden">
           <Tabs.Trigger
@@ -99,11 +101,14 @@ export function MobileViewTabs(props: {
             {(entry) => (
               <Tabs.Trigger
                 value={entry.key}
-                class="min-w-0 flex-1"
+                class={entry.mobile.icon ? "w-11 shrink-0" : "min-w-0 flex-1"}
                 classes={{ button: "w-full justify-center" }}
+                aria-label={entry.mobile.title}
                 onClick={() => props.onSelect(entry.key)}
               >
-                {entry.mobile.title}
+                <Show when={entry.mobile.icon} fallback={entry.mobile.title}>
+                  {(icon) => <Icon name={icon()} />}
+                </Show>
               </Tabs.Trigger>
             )}
           </For>
@@ -113,13 +118,14 @@ export function MobileViewTabs(props: {
               ref={(element: HTMLButtonElement) => {
                 trigger = element
               }}
-              class="min-w-0 flex-1"
+              class="w-11 shrink-0"
               classes={{ button: "w-full justify-center" }}
+              aria-label={language.t("session.tab.more")}
               aria-haspopup="dialog"
               aria-expanded={store.open}
               onClick={() => setStore({ open: true, loaded: true, drawer: undefined })}
             >
-              {language.t("session.tab.more")}
+              <Icon name="outline-dots" />
             </Tabs.Trigger>
           </Show>
         </Tabs.List>

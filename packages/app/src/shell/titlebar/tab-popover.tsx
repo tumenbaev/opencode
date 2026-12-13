@@ -1,7 +1,7 @@
 import { HoverCard } from "@kobalte/core/hover-card"
 import { createComputed, createSignal, For, onCleanup, Show, untrack, type JSXElement } from "solid-js"
 import { useLanguage } from "@/runtime/i18n/language"
-import { createMediaQuery } from "@solid-primitives/media"
+import { createMobile } from "@/runtime/platform/layout"
 import {
   INITIAL_TAB_PREVIEW_STATE,
   selectTabPreviewInstant,
@@ -55,7 +55,7 @@ export function TabPreviewPopover(props: {
   orientation?: "horizontal" | "vertical"
 }) {
   const language = useLanguage()
-  const mobile = createMediaQuery("(max-width: 767px)")
+  const mobile = createMobile()
   let triggerEl: HTMLDivElement | undefined
   const owner: TabPreviewOwner = { close: () => props.onOpenChange(false) }
   const open = () => props.open && !mobile()
