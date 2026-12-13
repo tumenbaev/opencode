@@ -2,13 +2,13 @@ import { withAlpha } from "@opencode/ui/theme/color"
 import { useTheme } from "@opencode/ui/theme/context"
 import { resolveThemeVariant } from "@opencode/ui/theme/resolve"
 import { resolveThemeVariantV2 } from "@opencode/ui/theme/v2/resolve"
-import type { HexColor, ResolvedV2Theme } from "@opencode/ui/theme/types"
 import { createPersistentPtyClient } from "@opencode/client/solid"
 import type { FitAddon, Terminal as Term } from "ghostty-web"
 import { createMemo, createSignal, onCleanup, onMount, Show, untrack } from "solid-js"
 import { createKeyed, usePlugin } from "@opencode/plugin/gui"
 import { uuid } from "@opencode/util/uuid"
 import { terminalConnection } from "./connection"
+import { isHexColor, terminalPalette } from "./palette"
 import {
   createPaneDispatch,
   initialPaneState,
@@ -24,6 +24,7 @@ import { disposeIfDisposable, getHoveredLinkText, setOptionIfSupported } from ".
 import { terminalLinkLabel } from "./hover-label"
 import { consumeTerminalMetaKey, terminalKeyInput, terminalLinkTarget } from "./terminal-key-event"
 import { TerminalQuote } from "./quote"
+import { createTouchBar } from "./touch-bar"
 
 type TerminalColors = {
   background: string
@@ -67,26 +68,6 @@ type PaneHandles = {
 
 const MEASURE_REQUESTED: PaneEvent<Loaded, Term> = { type: "measure.requested" }
 
-const isHexColor = (value: string): value is HexColor => value.startsWith("#")
-
-const resolveV2Token = (tokens: ResolvedV2Theme, key: string) => {
-  let current = tokens[key]
-
-  for (let i = 0; i < 8 && current; i++) {
-    const match = /^var\(--([^)]+)\)$/.exec(current.trim())
-
-    if (!match) {
-      const hex = current.trim()
-
-      if (/^#[0-9a-fA-F]{8}$/.test(hex)) return hex.slice(0, 7)
-
-      return hex
-    }
-
-    current = tokens[match[1]]
-  }
-}
-
 const useTerminalUiBindings = (input: {
   container: HTMLDivElement
   term: Term
@@ -94,6 +75,7 @@ const useTerminalUiBindings = (input: {
   handlePointerDown: () => void
   handleLinkClick: (event: MouseEvent) => void
   handleFocus: () => void
+  beforePaste: () => void
 }) => {
   const handleCopy = (event: ClipboardEvent) => {
     const selection = input.term.getSelection()
@@ -116,6 +98,7 @@ const useTerminalUiBindings = (input: {
 
     event.preventDefault()
     event.stopPropagation()
+    input.beforePaste()
     input.term.paste(text)
   }
 
@@ -208,6 +191,7 @@ export const Terminal = (props: TerminalProps) => {
   const revealed = createMemo(() => paneRevealed(paneState()))
   const failure = createMemo(() => paneFailure(paneState()))
   const opened = createMemo(() => paneTerm(paneState()))
+  const keys = createTouchBar(() => (failure() ? undefined : opened()))
 
   const failureText = () => {
     const current = failure()
@@ -219,7 +203,7 @@ export const Terminal = (props: TerminalProps) => {
     if (current === "outdated") return plugin.t("serverOutdated")
   }
 
-  const getTerminalColors = (): TerminalColors => {
+  const getTerminalColors = () => {
     const mode = theme.mode() === "dark" ? "dark" : "light"
     const fallback = DEFAULT_TERMINAL_COLORS[mode]
     const currentTheme = theme.themes()[theme.themeId()]
@@ -228,18 +212,17 @@ export const Terminal = (props: TerminalProps) => {
     const variant = mode === "dark" ? currentTheme.dark : currentTheme.light
 
     if (!variant?.seeds && !variant?.palette) return fallback
-    const resolved = resolveThemeVariant(variant, mode === "dark")
+    const dark = mode === "dark"
+    const resolved = resolveThemeVariant(variant, dark)
     const text = resolved["text-stronger"] ?? fallback.foreground
+    const tokens = resolveThemeVariantV2(variant, dark)
 
-    const background =
-      resolveV2Token(resolveThemeVariantV2(variant, mode === "dark"), "v2-background-bg-base") ?? fallback.background
-
-    const alpha = mode === "dark" ? 0.25 : 0.2
+    const alpha = dark ? 0.25 : 0.2
     const base = isHexColor(text) ? text : fallback.foreground
     const selectionBackground = withAlpha(base, alpha)
 
     return {
-      background,
+      ...terminalPalette(tokens, dark, fallback.background),
       foreground: text,
       cursor: text,
       selectionBackground,
@@ -307,6 +290,7 @@ export const Terminal = (props: TerminalProps) => {
 
     connection.interact()
     focusTerminal(t)
+    keys.edit()
   }
 
   const handleLinkClick = async (t: Term, event: MouseEvent) => {
@@ -505,6 +489,7 @@ export const Terminal = (props: TerminalProps) => {
       handlePointerDown: () => handlePointerDown(t),
       handleLinkClick: (event) => handleLinkClick(t, event),
       handleFocus: () => connection.interact(),
+      beforePaste: keys.consume,
     })
 
     // onAutoFocus consumes the request, which flips autoFocus, so read it once, now that the terminal opened: the
@@ -532,7 +517,7 @@ export const Terminal = (props: TerminalProps) => {
       handles.cleanups.push(() => clearTimeout(timer))
     }
 
-    const onData = t.onData((data) => connection.input(data))
+    const onData = t.onData((data) => connection.input(keys.input(data)))
     handles.cleanups.push(() => disposeIfDisposable(onData))
 
     const onKey = t.onKey((key) => {
@@ -635,6 +620,8 @@ export const Terminal = (props: TerminalProps) => {
         dir="ltr"
         data-prevent-autofocus
         tabIndex={-1}
+        onKeyDown={keys.edit}
+        onFocusOut={keys.blur}
         style={{
           "background-color": terminalColors().background,
           "caret-color": "transparent",

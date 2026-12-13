@@ -180,7 +180,7 @@ export default function TerminalPanel(props: {
                     autoFocus={terminal().focusRequested(surface().id)}
                     onAutoFocus={() => terminal().consumeFocus(surface().id)}
                     onFailure={() => dispatch({ type: "surface.failed", mount })}
-                    class="!px-[14px]"
+                    class={mobile() && !plugin.desktop ? "!px-[8px]" : "!px-[14px]"}
                   />
                 </div>
               )}

@@ -613,6 +613,65 @@ test.describe("narrow screens", () => {
     expect(persistentPty.created).toEqual([])
   })
 
+  test.describe("touch", () => {
+    test.use({ hasTouch: true, isMobile: true })
+
+    test("mobile terminal keys send one-shot modifiers and repeat arrows without losing focus", async ({ page }) => {
+      await page.clock.install()
+
+      const { persistentPty } = await openSession(page, {
+        name: "Terminals",
+        persistentPty: { initial: [{ id: "pty_mobile", sessionID: SESSION, title: "Build" }] },
+      })
+
+      await terminalTab(page).tap()
+      await expect.poll(() => persistentPty.sockets.map((socket) => socket.id)).toEqual(["pty_mobile"])
+
+      const bar = page.getByRole("group", { name: "Terminal keys" })
+      const screen = terminalScreen(page, "pty_mobile")
+      const input = screen.locator("textarea")
+      const sent = () => persistentPty.sockets[0]!.input.join("")
+
+      await expect(bar).toBeHidden()
+      await screen.locator("canvas").tap()
+      await expect(input).toBeFocused()
+      await expect(bar.getByRole("button")).toHaveCount(8)
+      await expect(bar).toHaveCSS("height", "40px")
+
+      const ctrl = bar.getByRole("button", { name: "Ctrl", exact: true })
+      await ctrl.tap()
+      await expect(ctrl).toHaveAttribute("aria-pressed", "true")
+      await expect(input).toBeFocused()
+      await page.keyboard.insertText("r")
+      await expect(ctrl).toHaveAttribute("aria-pressed", "false")
+      await page.keyboard.insertText("x")
+      await bar.getByRole("button", { name: "Right arrow", exact: true }).tap()
+      await expect(input).toBeFocused()
+      await expect.poll(sent).toBe("\x12x\x1b[C")
+
+      await ctrl.tap()
+      await expect(ctrl).toHaveAttribute("aria-pressed", "true")
+      await input.blur()
+      await expect(bar).toBeHidden()
+      await screen.locator("canvas").tap()
+      await expect(ctrl).toHaveAttribute("aria-pressed", "false")
+
+      // Jump past one repeat while held, then another after release. The next letter fences the input.
+      const left = (await bar.getByRole("button", { name: "Left arrow" }).boundingBox())!
+      const client = await page.context().newCDPSession(page)
+      await page.clock.pauseAt((await page.evaluate(() => Date.now())) + 1000)
+      await client.send("Input.dispatchTouchEvent", {
+        type: "touchStart",
+        touchPoints: [{ x: left.x + left.width / 2, y: left.y + left.height / 2 }],
+      })
+      await page.clock.fastForward(500)
+      await client.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] })
+      await page.clock.fastForward(500)
+      await page.keyboard.insertText("a")
+      await expect.poll(sent).toBe("\x12x\x1b[C\x1b[D\x1b[Da")
+    })
+  })
+
   test("an empty session's Terminal view starts its first terminal", async ({ page }) => {
     const { persistentPty } = await openSession(page, { name: "Terminals", persistentPty: {} })
 
