@@ -92,7 +92,7 @@ fn pending_files(tui: &Tui, session: &SessionID) -> bool {
 }
 
 fn revert_with_files(tui: &Tui, dialogs: &Dialogs, session: &SessionID, message: &str) {
-    revert(tui, dialogs, session, message, None);
+    revert(tui, dialogs, session, message, Some(true));
 }
 
 fn revert_keep_files(tui: &Tui, dialogs: &Dialogs, session: &SessionID, message: &str) {

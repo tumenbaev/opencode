@@ -24,15 +24,13 @@ export function DialogMessage(props: { messageID: string; sessionID: string }) {
     return Boolean(current?.snapshot && current.files?.length)
   }
 
-  function revert(dialog: DialogContext, files?: false) {
+  function revert(dialog: DialogContext, files: boolean) {
     const value = message()
     const { sessionID, messageID } = props
     // The composer changes only once the revert is staged, so a failed revert leaves the draft alone.
     void (async () => {
       const restored = value?.type === "user" ? await restorePrompt(value) : undefined
-      await client.api.session.revert.stage(
-        files === false ? { sessionID, messageID, files: false } : { sessionID, messageID },
-      )
+      await client.api.session.revert.stage({ sessionID, messageID, files })
       if (restored) appendToSessionPrompt(sessionID, restored, renderer.widthMethod)
     })().catch((error) => toast.show({ message: errorMessage(error), variant: "error", duration: 5000 }))
     dialog.clear()
@@ -52,12 +50,6 @@ export function DialogMessage(props: { messageID: string; sessionID: string }) {
         },
         {
           title: "Revert",
-          value: "session.revert",
-          description: "undo messages and file changes",
-          onSelect: (dialog) => revert(dialog),
-        },
-        {
-          title: "Revert (keep files)",
           value: "session.revert.keep-files",
           description: pendingFiles() ? "file revert pending" : "undo messages only",
           onSelect: (dialog) => {
@@ -68,6 +60,12 @@ export function DialogMessage(props: { messageID: string; sessionID: string }) {
               message: "Replacing the pending revert would restore files. Send a message or run /redo first.",
             })
           },
+        },
+        {
+          title: "Revert including files",
+          value: "session.revert",
+          description: "undo messages and edits",
+          onSelect: (dialog) => revert(dialog, true),
         },
         {
           title: "Copy",

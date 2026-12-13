@@ -1498,6 +1498,15 @@ export function Session(props: {
           dialog.clear()
           return
         }
+        const pending = session()?.revert
+        if (pending?.snapshot && pending.files?.length) {
+          toast.show({
+            variant: "warning",
+            message: "Replacing the pending revert would restore files. Send a message or run /redo first.",
+          })
+          dialog.clear()
+          return
+        }
         const undo = pendingDeliveries().has(message.id)
           ? undoPending(message.id, message)
           : (async () => {

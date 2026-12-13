@@ -54,7 +54,7 @@ const it = testEffect(
 
 describe("Session.revert files", () => {
   it.live(
-    "undoes and restores a file rename without losing either path",
+    "keeps a rename on undo and redo unless file restoration is requested",
     () =>
       Effect.gen(function* () {
         const tmp = yield* tmpdirScoped()
@@ -105,7 +105,16 @@ describe("Session.revert files", () => {
           })
 
           yield* Effect.promise(() => Bun.write(path.join(directory, "unrelated.txt"), "Keep this later edit.\n"))
-          const reverted = yield* session.revert.stage({ sessionID: created.id, messageID: prompt.id })
+          const input = { sessionID: created.id, messageID: prompt.id }
+          yield* session.revert.stage(input)
+          expect((yield* session.get(created.id)).revert?.messageID).toBe(prompt.id)
+          expect(yield* Effect.promise(() => Bun.file(original).exists())).toBe(false)
+          expect(yield* Effect.promise(() => Bun.file(renamed).text())).toBe("Preserve this content.\n")
+          yield* Effect.promise(() => Bun.write(renamed, "Edited after undo.\n"))
+          yield* session.revert.clear(created.id)
+          expect(yield* Effect.promise(() => Bun.file(renamed).text())).toBe("Edited after undo.\n")
+
+          const reverted = yield* session.revert.stage({ ...input, files: true })
           expect({
             original: yield* Effect.promise(() => Bun.file(original).exists()),
             renamed: yield* Effect.promise(() => Bun.file(renamed).exists()),
@@ -121,7 +130,7 @@ describe("Session.revert files", () => {
 
           yield* session.revert.clear(created.id)
           expect(yield* Effect.promise(() => Bun.file(original).exists())).toBe(false)
-          expect(yield* Effect.promise(() => Bun.file(renamed).text())).toBe("Preserve this content.\n")
+          expect(yield* Effect.promise(() => Bun.file(renamed).text())).toBe("Edited after undo.\n")
           expect(yield* Effect.promise(() => Bun.file(path.join(directory, "unrelated.txt")).text())).toBe(
             "Keep this later edit.\n",
           )
@@ -188,7 +197,7 @@ describe("Session.revert files", () => {
         expect(yield* Effect.promise(() => Bun.file(tracked).text())).toBe("Assistant edit.\n")
 
         yield* Effect.promise(() => Bun.write(tracked, "User edit after files:false.\n"))
-        const withFiles = yield* session.revert.stage({ sessionID: created.id, messageID: prompt.id })
+        const withFiles = yield* session.revert.stage({ sessionID: created.id, messageID: prompt.id, files: true })
         expect(withFiles.snapshot).toBeDefined()
         expect(yield* Effect.promise(() => Bun.file(tracked).text())).toBe("Original content.\n")
 

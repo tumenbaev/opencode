@@ -32,7 +32,7 @@ export const stage = Effect.fn("SessionRevert.stage")(function* (input: {
   const bus = yield* Bus.Service
 
   return yield* Effect.gen(function* () {
-    const revertFiles = input.files !== false
+    const revertFiles = input.files === true
     const next = yield* plan(database.db, {
       sessionID: input.session.id,
       messageID: input.messageID,
