@@ -27,7 +27,7 @@ export function serviceWorker(directory: string) {
         options.workbox = {
           ...options.workbox,
           navigateFallback: `${config.base}index.html`,
-          // Pairing links must reach the server so it can set the session cookie.
+          // Pairing links must reach the server so it can handle the sign-in redirect.
           navigateFallbackDenylist: [
             new RegExp(`^${prefix}(?:api|auth)(?:/|$)`),
             new RegExp(`^${prefix}(?:_assets|assets)(?:/|$)`),

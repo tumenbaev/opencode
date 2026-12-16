@@ -3,6 +3,7 @@ import { useLanguage } from "@/runtime/i18n/language"
 import { batch, createMemo } from "solid-js"
 import { reconcile, type SetStoreFunction, type Store } from "solid-js/store"
 import { Persist, persisted } from "@/runtime/persistence/storage"
+import { flushPersisted } from "@/runtime/persistence/persist"
 import { ServerScope } from "@/runtime/server/scope"
 import { sameLoopbackServer } from "./loopback"
 import type { PluginServerStatus } from "./plugin-machine"
@@ -234,7 +235,11 @@ export namespace ServerConnection {
 export const { use: useServers, provider: ServersProvider } = createSimpleContext({
   name: "Server",
   gate: true,
-  init: (props: { canonicalLocalServer?: ServerConnection.Key; servers?: Array<ServerConnection.Any> }) => {
+  init: (props: {
+    canonicalLocalServer?: ServerConnection.Key
+    servers?: Array<ServerConnection.Any>
+    pairedServer?: ServerConnection.HttpBase
+  }) => {
     const [store, setStore, _, hydrated] = persisted(
       {
         ...Persist.global("server"),
@@ -244,6 +249,15 @@ export const { use: useServers, provider: ServersProvider } = createSimpleContex
       ServerState,
       { list: [], hidden: {}, lastProjectID: {}, usedProjectIDs: {}, closedProjectIDs: {}, hostnames: {}, projects: {} },
     )
+
+    // Browser storage hydrates synchronously. Replace stale credentials before the first API request.
+    const paired = props.pairedServer
+    if (paired) {
+      const existing = store.list.find((item) => item.http.url === paired.url)
+      add({ ...existing, type: "http", http: paired })
+      if (store.hidden[paired.url]) setStore("hidden", paired.url, false)
+      flushPersisted()
+    }
 
     const language = useLanguage()
 

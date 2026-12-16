@@ -83,11 +83,53 @@ export type Redeemed =
   | { readonly type: "expired" }
   | { readonly type: "unreachable" }
 
+/** Handles the browser redirect from /auth/connect/:code, not links pasted into the connection form. */
+export async function redeemBrowserPairing(serverUrl: string | undefined): Promise<Redeemed | undefined> {
+  const page = new URL(location.href)
+
+  if (!page.hash.startsWith("#pair=")) return
+  const code = page.hash.slice("#pair=".length)
+  page.hash = ""
+
+  try {
+    history.replaceState(history.state, "", page.href)
+    if (!CODE.test(code)) return { type: "expired" }
+    const server = serverUrl && serverAddress(serverUrl)
+    if (!server || new URL(server).origin !== page.origin) return { type: "unreachable" }
+
+    const request = (url: RequestInfo | URL, init?: RequestInit) =>
+      fetch(url, {
+        ...init,
+        mode: "same-origin",
+        credentials: "omit",
+        redirect: "error",
+        cache: "no-store",
+        referrerPolicy: "no-referrer",
+      })
+    const result = await redeemPairingLink(
+      { urls: [server], code },
+      // Bun's fetch type carries preconnect; the browser only uses the call above.
+      Object.assign(request, { preconnect: () => {} }),
+    )
+
+    // The generated client trusts the response shape. Don't save a missing or invalid Basic credential.
+    if (
+      result.type === "paired" &&
+      (typeof result.pairing.password !== "string" || !/^[A-Za-z0-9._-]+$/.test(result.pairing.password))
+    )
+      return { type: "unreachable" }
+
+    return result
+  } catch {
+    return { type: "unreachable" }
+  }
+}
+
 // Every address may reach the same server, but the code is single-use, so at most one attempt succeeds.
-export function redeemPairingLink(link: { urls: ReadonlyArray<string>; code: string }) {
+export function redeemPairingLink(link: { urls: ReadonlyArray<string>; code: string }, fetch?: typeof globalThis.fetch) {
   const attempts = link.urls.map((url) =>
-    OpenCode.make({ baseUrl: url })
-      .server.connect({ code: link.code }, { signal: AbortSignal.timeout(5_000) })
+    OpenCode.make({ baseUrl: url, fetch })
+      .server.connect({ code: link.code }, { signal: AbortSignal.timeout(5_000), headers: { accept: "application/json" } })
       .then((session): Pairing => ({ url, password: session.token })),
   )
 

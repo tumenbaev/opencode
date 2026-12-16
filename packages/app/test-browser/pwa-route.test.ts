@@ -69,6 +69,7 @@ test("ignores missing, invalid, external, and auth-bearing saved routes", () => 
     "//example.com/new-session",
     "http://[",
     "/new-session?auth_token=secret",
+    "/#pair=one-time-code",
   ]) {
     localStorage.setItem(key, value)
     restorePwaRoute()
@@ -79,11 +80,13 @@ test("ignores missing, invalid, external, and auth-bearing saved routes", () => 
 test("persists router navigation including returning home", async () => {
   const host = document.createElement("div")
   const history = createMemoryHistory()
-  history.set({ value: "/new-session?draftId=123", replace: true, scroll: false })
+  const saved = "/new-session?draftId=123"
+  localStorage.setItem(key, saved)
+  history.set({ value: "/#pair=one-time-code", replace: true, scroll: false })
   const dispose = render(() => createComponent(MemoryRouter, { history, root: PwaRoutePersistence }), host)
 
   try {
-    expect(localStorage.getItem(key)).toBe("/new-session?draftId=123")
+    expect(localStorage.getItem(key)).toBe(saved)
     history.set({ value: "/server/local/session/next#file", scroll: false })
     await new Promise((resolve) => setTimeout(resolve, 0))
     expect(localStorage.getItem(key)).toBe("/server/local/session/next#file")

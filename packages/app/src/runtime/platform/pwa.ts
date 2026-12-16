@@ -20,7 +20,7 @@ export function restorePwaRoute() {
     if (!value) return
     const url = new URL(value, location.origin)
 
-    if (url.origin !== location.origin || url.searchParams.has("auth_token")) return
+    if (url.origin !== location.origin || url.searchParams.has("auth_token") || url.hash.startsWith("#pair=")) return
 
     if (
       url.pathname !== "/" &&
@@ -37,6 +37,7 @@ export function restorePwaRoute() {
 export function PwaRoutePersistence() {
   const location = useLocation()
   createEffect(() => {
+    if (location.hash.startsWith("#pair=")) return
     const value = location.pathname + location.search + location.hash
 
     try {

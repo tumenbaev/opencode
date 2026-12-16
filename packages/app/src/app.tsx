@@ -107,6 +107,7 @@ export function AppInterface(props: {
   children?: JSX.Element
   canonicalLocalServer?: ServerConnection.Key
   servers?: Array<ServerConnection.Any>
+  pairedServer?: ServerConnection.HttpBase
   router?: Component<BaseRouterProps>
 }) {
   // The visual layout lives in the router root so it remains mounted across
@@ -134,7 +135,11 @@ export function AppInterface(props: {
   )
 
   return (
-    <ServersProvider canonicalLocalServer={props.canonicalLocalServer} servers={props.servers}>
+    <ServersProvider
+      canonicalLocalServer={props.canonicalLocalServer}
+      servers={props.servers}
+      pairedServer={props.pairedServer}
+    >
       <SettingsProvider>
         <Dynamic component={props.router ?? baseRouter ?? Router} root={Root}>
           <AppRoutes />
