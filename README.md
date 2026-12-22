@@ -43,6 +43,10 @@
 
 ---
 
+### SolidJS web UI (this fork)
+
+This fork serves SolidJS instead of Rune. The CLI and server live on `production`. Clone [tumenbaev/opencode-solid](https://github.com/tumenbaev/opencode-solid) into `../opencode-solid` for the browser UI. From `production`, run `bun script/rebuild.ts` to build both, or add `--web` to rebuild only the UI. On first setup, follow the service configuration command printed by the build. Use `opencode pair` to continue a terminal session in your browser.
+
 ### Installation
 
 ```bash
