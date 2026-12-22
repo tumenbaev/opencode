@@ -47,6 +47,10 @@
 
 This fork serves SolidJS instead of Rune. The CLI and server live on `production`. Clone [tumenbaev/opencode-solid](https://github.com/tumenbaev/opencode-solid) into `../opencode-solid` for the browser UI. From `production`, run `bun script/rebuild.ts` to build both, or add `--web` to rebuild only the UI. On first setup, follow the service configuration command printed by the build. Use `opencode pair` to continue a terminal session in your browser.
 
+To try upstream Rune, finish active work and run `bun script/rune.ts` in a terminal outside OpenCode with the production `opencode` and `sqlite3` on `PATH`. It caches the latest official CLI, stops the running service, and serves Rune locally on the same port using a fresh SQLite snapshot. Open the printed URL in a private window to keep Rune's browser cache separate from Solid's, then sign in with the preview password.
+
+Press Ctrl+C to restart Solid and discard the snapshot. Session changes won't carry over, but edits to files and configuration are real. If the launcher is killed before it can restore Solid, stop the preview and run `opencode service start`.
+
 ### Installation
 
 ```bash
