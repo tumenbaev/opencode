@@ -33,7 +33,7 @@ import { AbsolutePath } from "@opencode/core/schema"
 import { Skill } from "@opencode/core/skill"
 import { Database } from "../../src/database/database"
 import { Bus } from "../../src/bus"
-import PROMPT from "../../src/session/runner/prompt/system.txt"
+import { SessionSystemPrompt } from "@opencode/core/session/system-prompt"
 import { tempGlobalLayer } from "../fixture/global"
 import { Watcher } from "@opencode/core/filesystem/watcher"
 import { offlineModels } from "../fixture/models"
@@ -195,7 +195,7 @@ describe("PluginSupervisor", () => {
             messages: [],
           })
           const prepared = yield* requests.primary({ session, agent: agent.id, model, tools, ...transcript })
-          expect(prepared.request.system.map((part) => part.text)).toEqual([system ?? PROMPT, "Durable instructions"])
+          expect(prepared.request.system.map((part) => part.text)).toEqual([system ?? SessionSystemPrompt.CODEMODE_BASE_PROMPT, "Durable instructions"])
         }
         expect((yield* agents.get(Agent.ID.make("title")))?.system).toBe(
           "Generate a brief 2-5 word title that describes user input. Output ONLY a title.",

@@ -161,23 +161,14 @@ test("raw-text models set execute's timeout and background on a first line", asy
   })
 })
 
-test("with full_codemode, execute names file(path) instead of ruling out filesystem access", () => {
-  const description = createCodeMode(new Map(), allowAll, codeModeServices(process.cwd())).description
-  expect(description).toContain(
-    "Use `fetch` for HTTP requests, and `file(path)` instead of Node's `fs`. Imports and timers (`setTimeout`, sleep) aren't available; all other external access goes through `tools`.",
+test("with full_codemode, execute has the fork's short guidance", () => {
+  expect(createCodeMode(new Map(), allowAll, codeModeServices(process.cwd())).description).toBe(
+    [
+      "Run plain JavaScript (no code fence or JSON wrapper). Each call is a fresh program, without imports or timers.",
+      "Globals: `tools`, `fetch`, `file(path)`, `sessionID`.",
+      "Use String.raw`...` for shell commands with backslashes.",
+    ].join("\n"),
   )
-  expect(description).not.toContain("direct filesystem access")
-  expect(description.split("\n")[0]).toBe(
-    "Run JavaScript in a confined Code Mode runtime to work with files and data, script tool calls and HTTP requests, and compose results.",
-  )
-  const carryOver = "Input blocks only exist for the call that defines them and do not carry over."
-  expect(description).not.toContain("variables stay in the REPL")
-  expect(description).toContain("at the top of `code`")
-  expect(description).not.toContain(carryOver)
-  expect(description).toContain(
-    "Await every call whose completion matters; pending calls are interrupted when the script ends. Minimize turns: batch all independent calls you already need in one `Promise.allSettled` (all tool calls run concurrently), and chain ready edits with their check in the same script. Do not spend a separate call on each command or edit.",
-  )
-  expect(description).not.toContain("Do as much as you can in one script")
 
   const plain = CodeModeTool.create({
     inventory: { tools: new Map() },
@@ -186,7 +177,6 @@ test("with full_codemode, execute names file(path) instead of ruling out filesys
     permission: allowAll,
   }).description
   expect(plain).not.toContain("// @input:")
-  expect(plain).not.toContain(carryOver)
   expect(plain).toContain(
     "Await every call whose completion matters; pending calls are interrupted when the script ends. Do as much as you can in one script: independent calls together with `Promise.allSettled`, dependent steps in order.",
   )
@@ -199,10 +189,7 @@ test("with full_codemode, execute names file(path) instead of ruling out filesys
     permission: allowAll,
     services: codeModeServices(process.cwd()),
   }).description
-  expect(longest).toContain("Persistent REPL")
-  expect(longest).toContain("Returned values and logs enter conversation context; variables stay in the REPL.")
-  expect(longest).toContain(carryOver)
-  // Keep the full input-block example within the default MCP client description budget.
+  expect(longest).toContain("Top-level variables, functions and classes persist across calls.")
   expect(longest.length).toBeLessThanOrEqual(4096)
 })
 

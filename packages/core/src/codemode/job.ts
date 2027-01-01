@@ -326,11 +326,11 @@ export const make = Effect.fnUntraced(function* (
           ? `Script ${id} started in the background.`
           : Option.isSome(blocked)
             ? `Script ${id} was moved to the background.`
-            : `Script ${id} is still running after ${CodeModeTool.formatTimeout(timeoutMs)} and moved to the background.`
+            : `Script ${id} is still running and moved to the background.`
         const waiting = (yield* hasPending())
           ? " It is waiting for user approval on a pending permission prompt; don't cancel it or work around it."
           : ""
-        const text = `${status} You'll be notified when it finishes. Don't poll, sleep, or run it again.${waiting}`
+        const text = `${status} You'll be notified when it finishes.${waiting}`
         return {
           content: [{ type: "text" as const, text }],
           output: { output: text, toolCalls: [], files: [] },

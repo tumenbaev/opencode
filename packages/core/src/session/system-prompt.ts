@@ -4,8 +4,11 @@ import { Effect, Schema } from "effect"
 import { Instructions } from "../instructions/index.js"
 import type { Tool } from "../tool.js"
 import PROMPT from "./runner/prompt/system.txt"
+import CODEMODE_PROMPT from "./runner/prompt/system-codemode.txt"
 
 export const BASE_PROMPT = PROMPT
+/** Fork: replaces `BASE_PROMPT` in requests with full Code Mode, where search and read run inside `execute`. */
+export const CODEMODE_BASE_PROMPT = CODEMODE_PROMPT
 
 export const PARALLEL_TOOLS_LINE =
   "- Run independent tool calls in parallel. They run at the same time, so they can't depend on each other."

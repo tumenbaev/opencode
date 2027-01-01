@@ -6,8 +6,15 @@ import { Instructions } from "../instructions/index.js"
 import { CodeModeCatalog } from "./catalog.js"
 import { CodeModeInstructions } from "./instructions.js"
 
+/** Short signatures for the tools full Code Mode uses most, so they need no `describe` call first. */
+const signatures: Partial<Record<string, string>> = {
+  read: "read({ path, offset?, limit? }) // `next` starts the following page",
+  shell: "shell({ command, workdir?, timeout?, persistent? }) // returns { output, exitCode }",
+  websearch: "websearch({ query })",
+}
+
 /**
- * Fork: lists Code Mode tools by name only, in place of `CodeModeInstructions`. The native `describe` tool returns a
+ * Fork: lists Code Mode tools by name, in place of `CodeModeInstructions`. The native `describe` tool returns a
  * tool's description and signature. Stored in upstream's catalog format, so a stored upstream catalog is replaced.
  */
 const header = `# Code Mode
@@ -32,7 +39,10 @@ export function build(inventory: CodeModeCatalog.Inventory): CodeModeCatalog.Cat
   return catalog({
     header,
     blocks: paths(inventory.tools, [])
-      .map((path) => ({ _tag: "tool", path, text: `- ${path.join(".")}` }))
+      .map((path) => {
+        const name = path.join(".")
+        return { _tag: "tool", path, text: `- ${signatures[name] ?? name}` }
+      })
       .toSorted((a, b) => (a.text < b.text ? -1 : a.text > b.text ? 1 : 0)),
   })
 }

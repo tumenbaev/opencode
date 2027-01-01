@@ -29,6 +29,19 @@ describe("Code Mode names", () => {
     expect(text).not.toContain("search(")
   })
 
+  test("gives the common built-in tools a short signature, but not namespaced ones of the same name", () => {
+    const catalog = build([
+      tool("read", true),
+      tool("shell", true),
+      { type: "namespace", name: "notes", tools: [tool("read")] },
+    ])
+    expect(catalog.blocks.map((block) => block.text)).toEqual([
+      "- notes.read",
+      "- read({ path, offset?, limit? }) // `next` starts the following page",
+      "- shell({ command, workdir?, timeout?, persistent? }) // returns { output, exitCode }",
+    ])
+  })
+
   test("lists every name in large inventories", () => {
     const tools = Array.from({ length: 10_000 }, (_, index) => tool(`bulk.tool${index}`))
     expect(build(tools).blocks).toHaveLength(tools.length)

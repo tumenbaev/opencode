@@ -103,10 +103,9 @@ describe("execute timeout and background", () => {
       for (const full of [false, true]) {
         expect(tool(full).input).toBe(CodeModeTool.FullInput)
         expect(Object.keys(tool(full).input.fields)).toEqual(["code", "timeout", "background"])
-        expect(tool(full).description).toContain("Don't poll, sleep, or run it again.")
       }
       expect(tool(false).description).not.toContain("// @input:")
-      expect(tool(true).description).toContain("// @input:")
+      expect(tool(true).description).not.toContain("// @input:")
       expect(Schema.decodeUnknownSync(CodeModeTool.FullInput)({ code: "1", timeout: 3000, background: true })).toEqual({
         code: "1",
         timeout: 3000,
@@ -131,7 +130,7 @@ describe("execute timeout and background", () => {
       expect(result.content).toEqual([
         {
           type: "text",
-          text: `Script ${jobID} is still running after 0.15 seconds and moved to the background. You'll be notified when it finishes. Don't poll, sleep, or run it again.`,
+          text: `Script ${jobID} is still running and moved to the background. You'll be notified when it finishes.`,
         },
       ])
       expect((yield* h.jobs.get(jobID))?.status).toBe("running")
@@ -168,7 +167,7 @@ describe("execute timeout and background", () => {
         expect(result.content).toEqual([
           {
             type: "text",
-            text: `Script ${jobID} is still running after ${item.label} and moved to the background. You'll be notified when it finishes. Don't poll, sleep, or run it again.`,
+            text: `Script ${jobID} is still running and moved to the background. You'll be notified when it finishes.`,
           },
         ])
         expect((yield* h.jobs.get(jobID))?.status).toBe("running")
@@ -192,7 +191,7 @@ describe("execute timeout and background", () => {
       expect(result.content).toEqual([
         {
           type: "text",
-          text: `Script ${jobID} was moved to the background. You'll be notified when it finishes. Don't poll, sleep, or run it again.`,
+          text: `Script ${jobID} was moved to the background. You'll be notified when it finishes.`,
         },
       ])
       expect((yield* h.jobs.get(jobID))?.status).toBe("running")
@@ -277,7 +276,7 @@ describe("execute timeout and background", () => {
       expect(result.content).toEqual([
         {
           type: "text",
-          text: `Script ${jobID} started in the background. You'll be notified when it finishes. Don't poll, sleep, or run it again.`,
+          text: `Script ${jobID} started in the background. You'll be notified when it finishes.`,
         },
       ])
       expect((yield* h.jobs.get(jobID))?.status).toBe("running")

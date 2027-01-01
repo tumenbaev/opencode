@@ -495,10 +495,12 @@ export interface Interface {
 
 export class Service extends Context.Service<Service, Interface>()("@opencode/SessionModelRequest") {}
 
-const replaceCodeModeParallel = (system: Array<SystemPart>): Array<SystemPart> => {
+const replaceCodeModeGuidance = (system: Array<SystemPart>): Array<SystemPart> => {
   const first = system[0]
   if (first === undefined) return system
-  const text = first.text.replace(SessionSystemPrompt.PARALLEL_TOOLS_LINE, SessionSystemPrompt.CODEMODE_PARALLEL_LINE)
+  const text = first.text
+    .replace(SessionSystemPrompt.BASE_PROMPT, SessionSystemPrompt.CODEMODE_BASE_PROMPT)
+    .replace(SessionSystemPrompt.PARALLEL_TOOLS_LINE, SessionSystemPrompt.CODEMODE_PARALLEL_LINE)
   if (text === first.text) return system
   return [{ ...first, text }, ...system.slice(1)]
 }
@@ -604,7 +606,7 @@ export const layer = Layer.effect(
       const hasExecute = tracked
         ? tracked.tools.some((t) => t.name === "execute")
         : Array.from(hooked.values()).some((t) => t.name === "execute")
-      const baseSystem = fullCodeMode && hasExecute ? replaceCodeModeParallel(shaped.system) : shaped.system
+      const baseSystem = fullCodeMode && hasExecute ? replaceCodeModeGuidance(shaped.system) : shaped.system
       const system =
         kind === "primary" && model.ref.providerID === "openai" && model.ref.id === "gpt-6.3-astra"
           ? [...baseSystem, SystemPart.make("In user-facing output, no bold opening labels or Markdown tables.")]

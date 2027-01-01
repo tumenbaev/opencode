@@ -1,0 +1,2 @@
+In `execute`, search with `rg` and `fd` via `tools.shell` and read with `tools.read`. Edit with the `patch` tool (not sed/awk or echo/cat).
+Exception: use `sd` for small edits within long lines or for repeated replacements.

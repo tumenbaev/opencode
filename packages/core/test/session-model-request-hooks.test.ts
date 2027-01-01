@@ -647,6 +647,29 @@ describe("SessionModelRequest Code Mode parallel guidance", () => {
     )
   }
 
+  for (const full of [true, false])
+    it.effect(
+      `uses the ${full ? "Code Mode" : "direct"} default prompt with full_codemode ${full ? "on" : "off"}`,
+      () =>
+        Effect.gen(function* () {
+          const requests = yield* SessionModelRequest.Service.pipe(Effect.provide(SessionModelRequest.layer))
+          const prepared = yield* requests.primary({
+            session,
+            agent: Agent.ID.make("build"),
+            model,
+            system: [SystemPart.make(SessionSystemPrompt.BASE_PROMPT)],
+            messages: [],
+            tools: makeTools(["execute"]),
+          })
+          expect(prepared.request.system[0]?.text).toBe(
+            full ? SessionSystemPrompt.CODEMODE_BASE_PROMPT : SessionSystemPrompt.BASE_PROMPT,
+          )
+        }).pipe(
+          Effect.provideService(SessionModelTransport.Service, transport),
+          Effect.provide(Flag.testLayer([], { overrides: full ? "full_codemode" : "-full_codemode" })),
+        ),
+    )
+
   it.effect("keeps the original line when full_codemode is off", () =>
     Effect.gen(function* () {
       const requests = yield* SessionModelRequest.Service.pipe(Effect.provide(SessionModelRequest.layer))

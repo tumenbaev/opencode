@@ -54,10 +54,10 @@ describe("modelTools", () => {
     expect(modelTools({ websearch: true, fullCodeMode: false, side: true }).hidden.has("handoff")).toBe(false)
   })
 
-  test("gives GPT-5+ patch and leaves file tools, shell, and websearch in Code Mode when fullCodeMode is on", () => {
+  test("keeps patch direct and leaves read, shell, and websearch in Code Mode when fullCodeMode is on", () => {
     for (const model of [makeModel("openai", "gpt-5"), makeModel("azure", "dep", { modelID: Model.ID.make("gpt-6") })])
       expect(policy(model)).toEqual({
-        direct: [],
+        direct: ["patch"],
         hidden: ["edit", "glob", "grep", "handoff", "write"],
       })
   })
@@ -69,12 +69,12 @@ describe("modelTools", () => {
       makeModel("azure", "gpt-dep", { modelID: Model.ID.make("gpt-4o") }),
     ])
       expect(policy(model)).toEqual({
-        direct: [],
+        direct: ["patch"],
         hidden: ["edit", "glob", "grep", "handoff", "write"],
       })
   })
 
-  test("leaves built-ins in Code Mode for all models when fullCodeMode is on", () => {
+  test("leaves built-ins except patch in Code Mode for all models when fullCodeMode is on", () => {
     for (const model of [
       makeModel("anthropic", "custom-sonnet"),
       makeModel("claude-agent", "opus"),
@@ -83,7 +83,7 @@ describe("modelTools", () => {
       makeModel("google", "gemini-4-neon"),
     ])
       expect(policy(model)).toEqual({
-        direct: [],
+        direct: ["patch"],
         hidden: ["edit", "glob", "grep", "handoff", "write"],
       })
   })
@@ -102,11 +102,11 @@ describe("modelTools", () => {
 
   test("handles absent models when fullCodeMode is on, hiding websearch when unavailable", () => {
     expect(policy(undefined, true, true)).toEqual({
-      direct: [],
+      direct: ["patch"],
       hidden: ["glob", "grep", "handoff"],
     })
     expect(policy(undefined, false, true)).toEqual({
-      direct: [],
+      direct: ["patch"],
       hidden: ["glob", "grep", "handoff", "websearch"],
     })
   })
@@ -272,17 +272,15 @@ describe("SessionContext.select model tool policy", () => {
         }
 
         const gpt = yield* select("openai", "gpt-5")
-        expect(names(gpt)).toEqual(["execute", "describe"])
+        expect(names(gpt)).toEqual(["patch", "execute", "describe"])
         const gptListings = codeModeListings(gpt.tools.codeModeCatalog!)
         expect(gptListings.map((entry) => entry.path)).toEqual([
           "alpha.search",
           "opencode.session_move",
-          "patch",
           "read",
           "shell",
           "websearch",
         ])
-        expect(gptListings.find((entry) => entry.path === "patch")?.line).toContain("*** Begin Patch")
         expect(gptListings.find((entry) => entry.path === "read")?.line).toContain("Code Mode read")
         expect((yield* readInitial(gpt.instructions)).text).toContain(
           'Use tools from this server through `execute` under `tools["alpha"]`.',
@@ -300,18 +298,18 @@ describe("SessionContext.select model tool policy", () => {
         for (const name of ["glob", "grep"]) expect(names(deepseekDirect)).toContain(name)
 
         const claude = yield* select("anthropic", "claude-sonnet-4-5")
-        expect(names(claude)).toEqual(["execute", "describe"])
-        expect(paths(claude).join(",")).toBe("alpha.search,opencode.session_move,patch,read,shell,websearch")
+        expect(names(claude)).toEqual(["patch", "execute", "describe"])
+        expect(paths(claude).join(",")).toBe("alpha.search,opencode.session_move,read,shell,websearch")
 
         const deepseek = yield* select("deepseek", "deepseek-reasoner")
-        expect(names(deepseek)).toEqual(["execute", "describe"])
-        expect(paths(deepseek).join(",")).toBe("alpha.search,opencode.session_move,patch,read,shell,websearch")
+        expect(names(deepseek)).toEqual(["patch", "execute", "describe"])
+        expect(paths(deepseek).join(",")).toBe("alpha.search,opencode.session_move,read,shell,websearch")
 
         yield* websearch.select(false)
         expect(paths(yield* select("openai", "gpt-5"))).not.toContain("websearch")
 
         const unavailable = yield* select("openai", "gpt-5-missing")
-        expect(paths(unavailable)).toContain("patch")
+        expect(names(unavailable)).toContain("patch")
         expect(yield* context.load(unavailable).pipe(Effect.flip)).toBeInstanceOf(
           SessionRunnerModel.ModelUnavailableError,
         )
@@ -345,7 +343,7 @@ describe("SessionContext.select model tool policy", () => {
     Effect.gen(function* () {
       const { select } = yield* setupContext
       const gpt = yield* select("openai", "gpt-5")
-      expect(names(gpt)).toEqual(["execute", "describe"])
+      expect(names(gpt)).toEqual(["patch", "execute", "describe"])
 
       const deepseek = yield* select("deepseek", "deepseek-reasoner")
       expect(names(deepseek).join(",")).toBe("glob,grep,patch,read,shell,websearch,execute,describe")
@@ -377,7 +375,9 @@ describe("SessionContext.select model tool policy", () => {
           input: { code: 'try { await Bun.write("notes.txt", "x") } catch (error) { return error.message }' },
         },
       })
-      expect(result.content?.map((part) => (part.type === "text" ? part.text : "")).join("")).toBe("Permission denied: edit")
+      expect(result.content?.map((part) => (part.type === "text" ? part.text : "")).join("")).toBe(
+        "Permission denied: edit",
+      )
     }),
   )
 })

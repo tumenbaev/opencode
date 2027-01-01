@@ -315,10 +315,18 @@ const description = (full: boolean, repl: boolean, fetch: boolean) =>
           "// @input: readme <<'END'",
           "Run `npm run ${task}` from C:\\work\\app",
           "END",
-          'await file("README.md").write(inputs.readme)',
-          "Multi-line calls work the same way: `tools.shell({ command: inputs.cmd })` or `tools.patch({ patchText: inputs.patch })`.",
+          'await tools.write({ path: "README.md", content: inputs.readme })',
+          "A multi-line command works the same way: `tools.shell({ command: inputs.cmd })`.",
         ]
       : []),
+  ].join("\n")
+
+/** Fork: the short guidance for full Code Mode, in place of upstream's `description`. */
+const fullDescription = (repl: boolean, fetch: boolean) =>
+  [
+    `Run plain JavaScript (no code fence or JSON wrapper). ${repl ? "Top-level variables, functions and classes persist across calls. No" : "Each call is a fresh program, without"} imports or timers.`,
+    `Globals: \`tools\`, ${fetch ? "`fetch`, " : ""}\`file(path)\`, \`sessionID\`.`,
+    "Use String.raw`...` for shell commands with backslashes.",
   ].join("\n")
 
 /** Fork: a native tool for the names-only catalog (`CodeModeNames`). */
@@ -1181,7 +1189,9 @@ export const create = (options: {
 
   const created = {
     name: "execute",
-    description: description(options.mode.full, options.mode.full && options.mode.repl === true, options.fetch ?? true),
+    description: options.mode.full
+      ? fullDescription(options.mode.repl === true, options.fetch ?? true)
+      : description(false, false, options.fetch ?? true),
     input: FullInput,
     freeform: { type: "text", field: "code" },
     output: ExecuteOutput,

@@ -24,5 +24,6 @@ export function modelTools(input: {
 
   if (input.model) for (const name of ["edit", "write"]) hidden.add(name)
 
-  return { hidden, direct: new Set(input.fullCodeMode ? [] : fullCodeModeDirect) }
+  // Fork: patch stays direct in full Code Mode, so its text needs no JavaScript escaping and GPT keeps the grammar.
+  return { hidden, direct: new Set(input.fullCodeMode ? ["patch"] : fullCodeModeDirect) }
 }
